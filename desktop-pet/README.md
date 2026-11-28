@@ -80,10 +80,10 @@ python3 tools/compose.py   # 统一画布，输出白底、透明、贴纸三个
 - 挑选过程：在电脑上用同一段文字合成，测合成速度、音高，并用 Paraformer 语音识别回读计算错字率，确认每个包按 App 的安装规则解压后都能正常加载。
 
 ## 1.5.0
-- 形象（`Skins.kt`、`SkinsActivity.kt`）：内置「Clau娘」（`assets/pet`）和「白裙」（`assets/skins/whitedress`），可导入自定义形象到 `files/skins/<id>`。帧统一在 640×800 画布、脚底 780 像素；缺的动作按 `Skins.fallback` 退到待机图，`PetController` 会给替身加一点上下跳、晃动或呼吸，单张图也能“走路”。台词里提到书的几句在没有书的形象上会换掉（`Lines.book`）。
+- 形象（`Skins.kt`、`SkinsActivity.kt`）：内置「Clau娘」（`assets/pet`）和「Claudette」（`assets/skins/whitedress`），可导入自定义形象到 `files/skins/<id>`。帧统一在 640×800 画布、脚底 780 像素；缺的动作按 `Skins.fallback` 退到待机图，`PetController` 会给替身加一点上下跳、晃动或呼吸，单张图也能“走路”。台词里提到书的几句在没有书的形象上会换掉（`Lines.book`）。
   - 导入一张图：纯色背景会从四周往里漫水去掉，人物裁出后按站立身高缩放、脚踩基线。
   - 导入素材包：zip 里的 `动作名_序号.png/webp`，按第一张的画布等比放进 640×800（底部对齐），每个动作重新从 01 编号，可选 `skin.json` 写名字；限制 400 个文件、解压后 120 MB。
   - 导出内置形象当模板（系统“保存文件”）。
-- 白裙形象的生成流程见 `tools/pipeline/whitedress/README.md`，原始图在 `generated/whitedress/`。
+- Claudette 的生成流程见 `tools/pipeline/whitedress/README.md`，原始图在 `generated/whitedress/`。
 - 语音输入（`Listen.kt`、`VoiceInputActivity.kt`）：SenseVoice Small int8（2024-07-17 版，带标点和数字规整；2025-09-09 版没有标点，所以没用）作为可下载模型，和语音包共用下载服务。按住说话改成点一下就开始、停顿约 1.4 秒自动结束（也可手动结束、最长 30 秒），识别结果可以先改再发送。录音在一个透明界面里进行，所以从悬浮窗用麦克风也不需要后台录音权限。识别引擎一分钟不用就释放内存。
 - 测试：新增 Robolectric（Android 运行时由 Gradle 下载后离线使用），实际跑“导入图片 / 导入素材包 / 内置形象每一帧都能加载”。

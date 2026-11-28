@@ -61,7 +61,7 @@ object Skins {
 
     private val builtins = listOf(
         Skin(DEFAULT, "Clau娘", "原版：抱着书、穿黑色束腰长裙的 Clau娘。", "pet", null, book = true),
-        Skin("whitedress", "白裙", "穿着轻飘飘的白色荷叶边长裙、光着脚的 Clau娘。", "skins/whitedress", null, book = false),
+        Skin("whitedress", "Claudette", "穿着轻飘飘的白色荷叶边长裙、光着脚的 Claudette。", "skins/whitedress", null, book = false),
     )
 
     private fun prefs(c: Context) = c.getSharedPreferences("pet", Context.MODE_PRIVATE)

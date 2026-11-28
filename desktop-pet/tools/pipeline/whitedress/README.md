@@ -1,4 +1,4 @@
-# 白裙形象的素材流程
+# Claudette（白裙）的素材流程
 
 和 Clau娘 原版用同一套工具（上一级目录的 `nb.py`、`cut.py`、`fixeyes.py`、`run.py`、`sheet.py`），这里是这个形象专用的部分：
 
