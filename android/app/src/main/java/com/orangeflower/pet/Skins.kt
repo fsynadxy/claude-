@@ -31,6 +31,8 @@ class Skin(
     val dir: File?,
     /** Whether she carries a book (some idle lines mention it). */
     val book: Boolean,
+    /** Full illustration in assets, shown from the look screen. */
+    val art: String? = null,
 ) {
     val builtin get() = assetDir != null
 
@@ -60,8 +62,8 @@ object Skins {
     private val animNames = ANIMS.map { it.first }.toSet()
 
     private val builtins = listOf(
-        Skin(DEFAULT, "Clau娘", "原版：抱着书、穿黑色束腰长裙的 Clau娘。", "pet", null, book = true),
-        Skin("whitedress", "Claudette", "穿着轻飘飘的白色荷叶边长裙、光着脚的 Claudette。", "skins/whitedress", null, book = false),
+        Skin(DEFAULT, "Clau娘", "原版：抱着书、穿黑色束腰长裙的 Clau娘。", "pet", null, book = true, art = "art/clau.webp"),
+        Skin("whitedress", "Claudette", "穿着轻飘飘的白色荷叶边长裙、光着脚的 Claudette。", "skins/whitedress", null, book = false, art = "art/claudette.webp"),
     )
 
     private fun prefs(c: Context) = c.getSharedPreferences("pet", Context.MODE_PRIVATE)

@@ -87,3 +87,6 @@ python3 tools/compose.py   # 统一画布，输出白底、透明、贴纸三个
 - Claudette 的生成流程见 `tools/pipeline/whitedress/README.md`，原始图在 `generated/whitedress/`。
 - 语音输入（`Listen.kt`、`VoiceInputActivity.kt`）：SenseVoice Small int8（2024-07-17 版，带标点和数字规整；2025-09-09 版没有标点，所以没用）作为可下载模型，和语音包共用下载服务。按住说话改成点一下就开始、停顿约 1.4 秒自动结束（也可手动结束、最长 30 秒），识别结果可以先改再发送。录音在一个透明界面里进行，所以从悬浮窗用麦克风也不需要后台录音权限。识别引擎一分钟不用就释放内存。
 - 测试：新增 Robolectric（Android 运行时由 Gradle 下载后离线使用），实际跑“导入图片 / 导入素材包 / 内置形象每一帧都能加载”。
+
+## 1.5.1
+- 立绘鉴赏（`ArtActivity.kt`）：内置形象带一张完整立绘（`assets/art`），形象卡片上的“立绘”按钮打开，支持双指缩放和拖动。

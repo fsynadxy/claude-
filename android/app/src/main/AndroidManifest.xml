@@ -60,6 +60,14 @@
             android:exported="false" />
 
         <activity
+            android:name=".ArtActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".DraftsActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".VoiceInputActivity"
             android:exported="false"
             android:excludeFromRecents="true"

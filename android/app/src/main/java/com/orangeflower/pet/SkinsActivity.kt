@@ -140,6 +140,9 @@ class SkinsActivity : Activity() {
             col.addView(small(skin.blurb + if (!skin.builtin) "（${Skins.counts(this, skin).size} 种动作，其余用待机图代替）" else ""))
             val buttons = LinearLayout(this)
             if (!inUse) buttons.addView(filledButton("使用") { use(skin) }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(34)).apply { rightMargin = dp(6) })
+            if (skin.art != null) buttons.addView(outlineButton("立绘") {
+                startActivity(Intent(this, ArtActivity::class.java).putExtra(ArtActivity.EXTRA_SKIN, skin.id))
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(34)).apply { rightMargin = dp(6) })
             if (!skin.builtin) {
                 buttons.addView(outlineButton("改名") { rename(skin) }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(34)).apply { rightMargin = dp(6) })
                 buttons.addView(outlineButton("删除") { confirmDelete(skin) }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(34)))
