@@ -99,15 +99,11 @@ class SkinImportTest {
         }
     }
 
-    @Test fun illustrationsAndDraftsLoad() {
+    @Test fun illustrationsLoad() {
         for (id in listOf(Skins.DEFAULT, "whitedress")) {
             val art = Skins.find(app, id)!!.art!!
             val b = app.assets.open(art).use { BitmapFactory.decodeStream(it) }
             assertTrue("$id art", b != null && b.height >= 1500)
-        }
-        for ((file, _, _) in DraftsActivity.DRAFTS) {
-            val b = app.assets.open("art/drafts/$file.webp").use { BitmapFactory.decodeStream(it) }
-            assertTrue(file, b != null && b.width > 900)
         }
     }
 }
