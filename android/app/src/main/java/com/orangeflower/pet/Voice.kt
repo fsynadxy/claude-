@@ -197,8 +197,9 @@ object Voice {
      */
     fun chineseReading(text: String): String {
         var t = text
-        for ((word, reading) in NAMES) t = t.replace(Regex("\\b$word", RegexOption.IGNORE_CASE), reading)
-        return t.replace(Regex("\\b[A-Z]{1,4}\\b")) { m -> m.value.map { LETTERS[it - 'A'] }.joinToString("") }
+        // explicit letter checks instead of \b: Chinese characters count as word characters on Android
+        for ((word, reading) in NAMES) t = t.replace(Regex("(?<![A-Za-z])$word", RegexOption.IGNORE_CASE), reading)
+        return t.replace(Regex("(?<![A-Za-z])[A-Z]{1,4}(?![A-Za-z])")) { m -> m.value.map { LETTERS[it - 'A'] }.joinToString("") }
     }
 
     private val NAMES = listOf("Claude" to "克劳德", "Clau" to "克劳", "Anthropic" to "安索匹克", "OK" to "欧开")

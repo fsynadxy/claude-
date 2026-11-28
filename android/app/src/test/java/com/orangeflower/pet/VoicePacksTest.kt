@@ -140,5 +140,7 @@ class ChineseReadingTest {
         org.junit.Assert.assertEquals("我是 克劳娘，也叫克劳德。", Voice.chineseReading("我是 Clau娘，也叫Claude。"))
         org.junit.Assert.assertEquals("这个诶艾很聪明，欧开", Voice.chineseReading("这个AI很聪明，OK"))
         org.junit.Assert.assertEquals("hello 世界", Voice.chineseReading("hello 世界"))
+        org.junit.Assert.assertEquals("我是克劳娘", Voice.chineseReading("我是Clau娘"))       // no space before the name
+        org.junit.Assert.assertEquals("用诶艾写的", Voice.chineseReading("用AI写的"))
     }
 }
