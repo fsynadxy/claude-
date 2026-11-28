@@ -4,11 +4,6 @@
   "voice": "huayan",
   "dur": 3.53
  },
- "v1": {
-  "text": "在看视频吗？这个我也想看。",
-  "voice": "huayan",
-  "dur": 2.52
- },
  "v2": {
   "text": "有新版本啦，打开主界面就能更新。",
   "voice": "huayan",
@@ -46,8 +41,8 @@
  },
  "v9": {
   "text": "初次见面，我是 Claudette。以后也请多关照。",
-  "voice": "kokoro#40",
-  "dur": 4.71
+  "voice": "melo",
+  "dur": 3.72
  },
  "v10": {
   "text": "有空的话，来找我们聊聊吧。",

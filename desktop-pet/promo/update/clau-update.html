@@ -36,8 +36,8 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
   </div>
   <div class="bar">
     <button id="toggle" type="button">播放</button>
-    <input id="seek" type="range" min="0" max="72" step="0.01" value="2.6" aria-label="进度">
-    <span class="time" id="time">0:02 / 1:12</span>
+    <input id="seek" type="range" min="0" max="71" step="0.01" value="2.6" aria-label="进度">
+    <span class="time" id="time">0:02 / 1:11</span>
     <button id="replay" type="button">从头播放</button>
   </div>
 </div>
@@ -45,7 +45,7 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
 <script>
 (function () {
   "use strict";
-  const W = 1920, H = 1080, DURATION = 72;
+  const W = 1920, H = 1080, DURATION = 71;
   const cv = document.getElementById("c");
   const ctx = cv.getContext("2d");
   const exportMode = location.search.indexOf("export") >= 0;
@@ -77,11 +77,11 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
   }
   for (const f of FX) load("fx_" + f, `assets/fx_${f}.webp`);
   load("avatar", "assets/avatar.webp");
+  load("art_clau", "assets/art_clau.webp");
 
-  // voice lines: [start, duration, text, who]
+  // voice lines: [start, duration, text, who]. Start times are on the scene timeline (see oldTime/newTime).
   const VOICE = {
     v0: [1.5, 3.53, "好久不见。这段时间，我又学会了不少新本事。", "a"],
-    v1: [11.2, 2.52, "在看视频吗？这个我也想看。", "a"],
     v2: [23.6, 2.94, "有新版本啦，打开主界面就能更新。", "a"],
     v3: [30.0, 1.48, "这是我原来的声音。", "a"],
     v4: [32.0, 1.41, "也可以换成这样，", "a"],
@@ -89,12 +89,23 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
     v6: [36.7, 2.09, "或者，更像真人一点？", "a"],
     v7: [43.0, 2.07, "明天早上提醒我带伞。", "you"],
     v8: [47.9, 2.40, "好，明天出门前，我提醒你带伞。", "a"],
-    v9: [57.0, 4.71, "初次见面，我是 Claudette。以后也请多关照。", "b"],
-    v10: [67.4, 2.27, "有空的话，来找我们聊聊吧。", "a"],
+    v9: [57.0, 3.72, "初次见面，我是 Claudette。以后也请多关照。", "b"],
   };
+  // The 1.2 recap (scene time 7.6-14.4) is cut: film time = scene time - CUT after it.
+  // After the scenes (film time G0) come the 1.5.1 illustration segment and the ending.
+  const CUT = 6.8, G0 = 57.2, E0 = 64.4;
+  const oldTime = (T) => (T < 7.6 ? T : T + CUT);
+  const newTime = (t) => (t < 7.6 ? t : t - CUT);
+  const END = [E0 + 1.9, 2.27, "有空的话，来找我们聊聊吧。"];
+  /** Every voice cue on the film timeline: [key, start, duration]. */
+  function cues() {
+    const out = Object.entries(VOICE).map(([k, v]) => [k, newTime(v[0]), v[1]]);
+    out.push(["v10", END[0], END[1]]);
+    return out;
+  }
   const VOICE_TAG = { v3: "华燕 · 内置", v4: "小雅", v5: "Melo 中英", v6: "Kokoro 多声线" };
   const audio = {};
-  if (!exportMode) for (const k of Object.keys(VOICE)) { const a = new Audio(`audio/${k}.mp3`); a.preload = "auto"; audio[k] = a; }
+  if (!exportMode) for (const k of [...Object.keys(VOICE), "v10"]) { const a = new Audio(`audio/${k}.mp3`); a.preload = "auto"; audio[k] = a; }
 
   // ---------------------------------------------------------------- math
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -675,9 +686,9 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
       if (who === "you") continue;
       const t0 = vs - 0.05, t1 = vs + vd + 0.9;
       if (t < t0 || t > t1) continue;
-      const stage = (k === "v0" || k === "v9" || k === "v10");
+      const stage = (k === "v0" || k === "v9");
       if ((where === "stage") !== stage) continue;
-      const speaker = k === "v10" ? clauOutro(t) : p;
+      const speaker = p;
       if (!speaker) continue;
       const shown = Math.floor(clamp((t - vs) / (vd * 0.9), 0, 1) * [...text].length);
       const a = Math.min(prog(t, t0, t0 + 0.2), 1 - prog(t, t1 - 0.3, t1));
@@ -706,7 +717,6 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
 
   // ---------------------------------------------------------------- chapters on the left
   const SCENES = [
-    [7.6, 14.4, "1.2.0 · 回顾", "连点三下，让她看看屏幕", "截一张图交给模型（她会先藏起来），然后说说看到了什么。", []],
     [14.4, 22.6, "1.3.0", "想聊别的？开个新话题", "每个角色都能有很多段对话，旧的都留着：随时切回去，还能改名、删除。", ["多会话", "头顶输入框也能 ＋ 新话题"]],
     [22.6, 29.0, "1.3.0", "有新版本，她会告诉你", "主界面会提示，下载后直接覆盖安装，聊天记录和设置都在。安装包也换成了私钥签名。", ["更新提醒", "覆盖安装", "私钥签名"]],
     [29.0, 41.0, "1.4.0", "换个声音说话", "除了内置的华燕，还能下载五种声音：下载前可以先试听，能调语速、挑声线，全部离线合成。", ["小雅", "超文", "标贝", "Melo 中英", "Kokoro 多声线"]],
@@ -714,7 +724,13 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
     [50.4, 63.9, "1.5.0", "换个样子：Claudette", "新形象 Claudette，二十多种动作都是新画的。也能导入自己的形象：一张立绘就能动起来，或者做一个完整的动作素材包。", ["一张图就能用", "动作素材包", "导出模板"]],
   ];
   function drawCaptions(t) {
-    SCENES.forEach(([t0, t1, eyebrow, title, desc, chips]) => {
+    SCENES.forEach((sc) => drawScene(t, sc));
+    let cur = -1;
+    if (t >= 14.4) cur = 0; if (t >= 29.0) cur = 1; if (t >= 41.0) cur = 2;
+    drawTimeline(t, prog(t, 7.2, 7.8), 150, 960, 640, false, cur);
+  }
+  function drawScene(t, [t0, t1, eyebrow, title, desc, chips]) {
+    {
       const kin = outCubic(prog(t, t0 + 0.1, t0 + 0.6)), kout = prog(t, t1 - 0.45, t1 - 0.05);
       const a = kin * (1 - kout);
       if (a <= 0) return;
@@ -738,15 +754,12 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
         cx += w + 12;
       });
       ctx.restore();
-    });
-    drawTimeline(t, Math.min(prog(t, 7.2, 7.8), 1 - prog(t, 63.6, 64.0)), 150, 960, 640, false);
+    }
   }
   // version timeline: 1.2 -> 1.5, the current one lit
-  function drawTimeline(t, a, x0, y, width, big) {
+  function drawTimeline(t, a, x0, y, width, big, cur) {
     if (a <= 0) return;
-    const vers = ["1.2.0", "1.3.0", "1.4.0", "1.5.0"];
-    let cur = -1;
-    if (t >= 7.6) cur = 0; if (t >= 14.4) cur = 1; if (t >= 29.0) cur = 2; if (t >= 41.0) cur = 3;
+    const vers = ["1.3.0", "1.4.0", "1.5.0", "1.5.1"];
     ctx.save(); ctx.globalAlpha = a;
     const step = width / (vers.length - 1);
     ctx.strokeStyle = C.line; ctx.lineWidth = big ? 6 : 4; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + width, y); ctx.stroke();
@@ -765,8 +778,8 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
     });
     ctx.restore();
   }
-  function drawBrand(t) {
-    const a = Math.min(prog(t, 6.6, 7.2), 1 - prog(t, 63.6, 64.0));
+  function drawBrand(t, alpha) {
+    const a = alpha !== undefined ? alpha : prog(t, 6.6, 7.2);
     if (a <= 0) return;
     const av = img.avatar;
     ctx.save(); ctx.globalAlpha = a;
@@ -784,7 +797,7 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
       ctx.save(); ctx.textAlign = "center"; ctx.globalAlpha = intro;
       ctx.fillStyle = C.ink; ctx.font = `400 92px ${DISPLAY}`; ctx.fillText("Clau娘 更新合集", 960, 120 + (1 - intro) * 20);
       ctx.restore();
-      drawTimeline(t, intro, 960 - 360, 210, 720, true);
+      drawTimeline(t, intro, 960 - 360, 210, 720, true, -1);
     }
     const outro = outCubic(prog(t, 65.6, 66.4));
     if (outro > 0) {
@@ -800,9 +813,90 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
     }
   }
 
+  // ---------------------------------------------------------------- 1.5.1 illustration, then the ending (film time)
+  const ART = { x: 1300, y: 545, h: 900 };
+  const GALLERY_SCENE = [G0, E0, "1.5.1", "立绘鉴赏", "在形象界面点“立绘”，就能看到 Clau娘 和 Claudette 完整的初始立绘，双指缩放还能看细节。", ["Clau娘", "Claudette", "双指缩放"]];
+  function stageBackground(gx) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, W, H);
+    const g = ctx.createRadialGradient(gx, 620, 50, gx, 620, 660);
+    g.addColorStop(0, "rgba(252,230,216,0.9)"); g.addColorStop(1, "rgba(252,230,216,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  function drawArtCard(T) {
+    const im = img.art_clau;
+    if (!im || !im.width) return;
+    const k = outBack(prog(T, G0 + 0.35, G0 + 1.0));
+    const exit = prog(T, E0 - 0.6, E0 - 0.1);
+    const a = Math.min(prog(T, G0 + 0.35, G0 + 0.6), 1 - exit);
+    if (a <= 0) return;
+    const s = lerp(0.35, 1, k) * lerp(1, 0.9, exit);
+    const ch = ART.h, cw = ch * im.width / im.height, pad = 14;
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.translate(ART.x, ART.y); ctx.scale(s, s); ctx.translate(-ART.x, -ART.y);
+    const x = ART.x - cw / 2 - pad, y = ART.y - ch / 2 - pad;
+    ctx.save(); ctx.shadowColor = "rgba(59,38,32,0.22)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14;
+    ctx.fillStyle = "#FFFFFF"; rr(x, y, cw + pad * 2, ch + pad * 2, 22); ctx.fill(); ctx.restore();
+    // slow push-in toward her face
+    const kb = inOut(prog(T, G0 + 1.1, E0 - 0.6));
+    const z = lerp(1, 1.22, kb);
+    const sw = im.width / z, sh = im.height / z;
+    const cy = lerp(im.height * 0.5, im.height * 0.3, kb);
+    const sx = (im.width - sw) / 2, sy = clamp(cy - sh / 2, 0, im.height - sh);
+    ctx.save(); rr(x + pad, y + pad, cw, ch, 12); ctx.clip();
+    ctx.drawImage(im, sx, sy, sw, sh, x + pad, y + pad, cw, ch);
+    ctx.restore();
+    ctx.restore();
+    pill(ART.x, y * s + ART.y * (1 - s) - 30, "形象  ›  Clau娘  ›  立绘", 20, C.accentSoft, C.accent, a, true);
+  }
+  function renderGallery(T) {
+    stageBackground(1300);
+    drawBrand(T, 1);
+    drawScene(T, GALLERY_SCENE);
+    drawTimeline(T, 1 - prog(T, E0 - 0.4, E0), 150, 960, 640, false, 3);
+    // Claudette steps back as her friend's illustration opens
+    const p = { skin: "b", anim: "idle", i: 0, x: 1300, y: 860, s: 0.66, flip: false, rot: 0, pivot: 0.975, pop: lerp(1, 0.9, prog(T, G0 + 0.15, G0 + 0.55)), alpha: 1 - prog(T, G0 + 0.15, G0 + 0.55), talk: false };
+    drawPetAt(T, p);
+    drawArtCard(T);
+  }
+  function renderEnding(T) {
+    stageBackground(960);
+    const fadeIn = outCubic(prog(T, E0 + 0.2, E0 + 0.9));
+    const talk = between(T, END[0], END[0] + END[1]);
+    const clau = { skin: "a", anim: "idle", i: 0, x: 790, y: 900, s: 0.62, flip: false, rot: 0, pivot: 0.975, pop: lerp(0.92, 1, fadeIn), alpha: fadeIn, talk };
+    const dette = { skin: "b", anim: "idle", i: 0, x: 1130, y: 900, s: 0.62, flip: false, rot: 0, pivot: 0.975, pop: lerp(0.92, 1, fadeIn), alpha: fadeIn, talk: false };
+    drawPetAt(T, clau);
+    drawPetAt(T, dette);
+    ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    const ta = outCubic(prog(T, E0 + 0.5, E0 + 1.2));
+    ctx.globalAlpha = ta; ctx.fillStyle = C.ink; ctx.font = `400 92px ${DISPLAY}`; ctx.fillText("Clau娘 1.5.1", 960, 150 + (1 - ta) * 20);
+    const sa = outCubic(prog(T, E0 + 0.9, E0 + 1.6));
+    ctx.globalAlpha = sa; ctx.fillStyle = C.accent; ctx.font = `700 32px ${BODY}`; ctx.fillText("和 Claudette 一起，住在你的屏幕上", 960, 212 + (1 - sa) * 16);
+    const ba = outCubic(prog(T, E0 + 4.0, E0 + 4.7));
+    ctx.globalAlpha = ba; ctx.fillStyle = C.muted; ctx.font = `400 24px ${BODY}`;
+    ctx.fillText("GitHub Releases 下载　|　1.3 起可以直接覆盖安装，聊天记录都在", 960, 1040);
+    ctx.restore();
+    const [vs, vd, text] = END;
+    const t0 = vs - 0.05, t1 = DURATION;
+    if (T >= t0) {
+      const shown = Math.floor(clamp((T - vs) / (vd * 0.9), 0, 1) * [...text].length);
+      const b = bubble(clau.x, headTop(clau) - 12, text, shown, prog(T, t0, t0 + 0.2), 34, 720, 60, W - 60);
+      if (talk) {
+        ctx.save(); ctx.fillStyle = C.accent;
+        for (let i = 0; i < 4; i++) { const hh = 16 * (0.5 + 0.5 * Math.abs(Math.sin(T * 9 + i * 1.3))); rr(b.bx + b.w + 14 + i * 9, b.by + b.h / 2 - hh / 2, 5, hh, 2); ctx.fill(); }
+        ctx.restore();
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- frame
-  function render(t) {
-    t = clamp(t, 0, DURATION);
+  function render(T) {
+    T = clamp(T, 0, DURATION);
+    if (T >= E0) return renderEnding(T);
+    if (T >= G0) return renderGallery(T);
+    renderScene(oldTime(T));
+  }
+  function renderScene(t) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, W, H);
     const glow = Math.max(1 - prog(t, 6.0, 7.0), prog(t, 54.6, 55.6));
@@ -830,8 +924,6 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
       endPhone();
     }
     if (!petInPhone) { drawPetAt(t, p); drawFx(t, p); }
-    const c2 = clauOutro(t);
-    if (c2) drawPetAt(t, c2);
     drawSay(t, p, "stage");
     drawYou(t);
     drawTaps(t);
@@ -845,8 +937,9 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
   let playing = false, t = 2.6, last = 0;
   const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   function syncAudio() {
+    const at = Object.fromEntries(cues().map(([k, s0, d]) => [k, [s0, d]]));
     for (const [k, a] of Object.entries(audio)) {
-      const [s, d] = VOICE[k];
+      const [s, d] = at[k];
       const on = playing && t >= s && t < s + d;
       if (on && a.paused) { try { a.currentTime = Math.max(0, t - s); a.play().catch(() => {}); } catch (e) {} }
       if (!on && !a.paused) a.pause();
@@ -884,6 +977,6 @@ body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height:
   ]).catch(() => {});
   const ready = Promise.all([fontsReady, ...loads]).then(() => { render(t); });
   render(t);
-  window.__promo = { duration: DURATION, render, ready };
+  window.__promo = { duration: DURATION, render, ready, cues };
 })();
 </script>
