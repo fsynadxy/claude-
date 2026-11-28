@@ -1,0 +1,57 @@
+{
+ "v0": {
+  "text": "好久不见。这段时间，我又学会了不少新本事。",
+  "voice": "huayan",
+  "dur": 3.53
+ },
+ "v1": {
+  "text": "在看视频吗？这个我也想看。",
+  "voice": "huayan",
+  "dur": 2.52
+ },
+ "v2": {
+  "text": "有新版本啦，打开主界面就能更新。",
+  "voice": "huayan",
+  "dur": 2.94
+ },
+ "v3": {
+  "text": "这是我原来的声音。",
+  "voice": "huayan",
+  "dur": 1.48
+ },
+ "v4": {
+  "text": "也可以换成这样，",
+  "voice": "xiaoya",
+  "dur": 1.41
+ },
+ "v5": {
+  "text": "中文和 English，都能读得很顺。",
+  "voice": "melo",
+  "dur": 2.32
+ },
+ "v6": {
+  "text": "或者，更像真人一点？",
+  "voice": "kokoro#3",
+  "dur": 2.09
+ },
+ "v7": {
+  "text": "明天早上提醒我带伞。",
+  "voice": "chaowen",
+  "dur": 2.07
+ },
+ "v8": {
+  "text": "好，明天出门前，我提醒你带伞。",
+  "voice": "huayan",
+  "dur": 2.4
+ },
+ "v9": {
+  "text": "初次见面，我是 Claudette。以后也请多关照。",
+  "voice": "kokoro#40",
+  "dur": 4.71
+ },
+ "v10": {
+  "text": "有空的话，来找我们聊聊吧。",
+  "voice": "huayan",
+  "dur": 2.27
+ }
+}
