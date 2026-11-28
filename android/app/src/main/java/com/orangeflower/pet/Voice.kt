@@ -142,6 +142,7 @@ object Voice {
                 ),
                 numThreads = pack.threads, debug = false, provider = "cpu",
             )
+            VoiceKind.ASR -> error("不是朗读用的声音")
             VoiceKind.KOKORO -> OfflineTtsModelConfig(
                 kokoro = OfflineTtsKokoroModelConfig(
                     model = f("model.onnx"), voices = f("voices.bin"), tokens = f("tokens.txt"),

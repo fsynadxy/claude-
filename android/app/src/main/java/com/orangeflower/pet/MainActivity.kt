@@ -40,6 +40,9 @@ class MainActivity : Activity() {
     private lateinit var sizeLabel: TextView
     private lateinit var cardLabel: TextView
     private lateinit var voiceLabel: TextView
+    private lateinit var portrait: ImageView
+    private lateinit var skinLabel: TextView
+    private var shownSkin: String? = null
     private lateinit var diagText: TextView
     private lateinit var updateBox: LinearLayout
     private lateinit var updateTitle: TextView
@@ -68,9 +71,10 @@ class MainActivity : Activity() {
             setBackgroundColor(paper)
         }
 
-        val portrait = ImageView(this).apply {
-            assets.open("pet/idle_01.webp").use { setImageBitmap(BitmapFactory.decodeStream(it)) }
+        portrait = ImageView(this).apply {
             adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setOnClickListener { startActivity(Intent(this@MainActivity, SkinsActivity::class.java)) }
         }
         root.addView(portrait, LinearLayout.LayoutParams(dp(200), dp(250)))
 
@@ -148,6 +152,14 @@ class MainActivity : Activity() {
         }
         updateSizeLabel(Prefs.size(this))
         root.addView(seek, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+
+        // ---- look
+        root.addView(sectionTitle("形象"), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(28) })
+        skinLabel = TextView(this).apply { textSize = 14f; setTextColor(ink) }
+        root.addView(skinLabel, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+        root.addView(outlineButton("换形象 / 导入自己的形象") {
+            startActivity(Intent(this, SkinsActivity::class.java))
+        }, LinearLayout.LayoutParams(MATCH_PARENT, dp(42)).apply { topMargin = dp(8) })
 
         // ---- chat settings
         root.addView(sectionTitle("聊天设置"), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(28) })
@@ -350,7 +362,7 @@ class MainActivity : Activity() {
                 "怎么和她相处",
                 "· 单击：她头顶会弹出输入框，和她聊天；双击：戳她，连着戳会生气",
                 "· 连点三下：让她看看现在的屏幕（识图）",
-                "· 输入框右边的 ⤢ 可以打开完整的聊天记录",
+                "· 输入框右边的 ⤢ 可以打开完整的聊天记录，＋ 开新话题，🎤 说话输入（要先在“语音包”里下载识别模型）",
                 "· 长按：摸摸头，摸久了会害羞；摸头、戳、甩她都会由模型按角色性格回应",
                 "· 她的表情会跟着回复内容变化（开心、害羞、生气、委屈、惊讶、思考）",
                 "· 拖动：把她拎起来，松手会掉下去；使劲晃会晕",
@@ -487,6 +499,12 @@ class MainActivity : Activity() {
         val report = Diagnostics.report(this)
         diagText.text = if (report.lines().size > 1) report.takeLast(3000) else report + "\n暂无异常记录"
         cardLabel.text = "当前角色：${CardStore.active(this).name}"
+        val skin = Skins.active(this)
+        skinLabel.text = "现在的样子：${skin.name}"
+        if (shownSkin != skin.id) {
+            shownSkin = skin.id
+            skin.frameStream(this, "idle_01")?.use { portrait.setImageBitmap(BitmapFactory.decodeStream(it)) }
+        }
         voiceLabel.text = "当前声音：${VoicePacks.find(VoiceSettings.packId(this))?.name ?: "华燕"}"
         val canOverlay = Settings.canDrawOverlays(this)
         toggle.text = if (PetService.running) "让她回去休息" else "请她出来"

@@ -132,9 +132,15 @@ class VoicePacksActivity : Activity() {
     private fun renderPacks() {
         list.removeAllViews()
         val selected = VoiceSettings.packId(this)
-        for (pack in VoicePacks.all) {
+        for (pack in VoicePacks.all + VoicePacks.ASR) {
+            val asr = pack.kind == VoiceKind.ASR
+            if (asr) {
+                list.addView(title("语音输入"), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(22) })
+                list.addView(small("下载后，聊天框和她头顶的输入框旁会出现麦克风，点一下就能说话。"),
+                    LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+            }
             val installed = VoicePacks.isInstalled(this, pack)
-            val inUse = pack.id == selected
+            val inUse = !asr && pack.id == selected
             val state = VoiceDownloads.state(pack.id)
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -155,6 +161,7 @@ class VoicePacksActivity : Activity() {
             head.addView(TextView(this).apply {
                 text = when {
                     inUse -> "正在使用"
+                    asr && installed -> "已下载，可以说话了"
                     pack.builtin -> "内置"
                     installed -> "已下载"
                     else -> "约 ${pack.downloadMb} MB"
@@ -188,7 +195,7 @@ class VoicePacksActivity : Activity() {
             }
 
             val buttons = LinearLayout(this)
-            buttons.addView(outlineButton("试听") { playSample(pack) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(6) })
+            if (!asr) buttons.addView(outlineButton("试听") { playSample(pack) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(6) })
             val busy = state is VoiceDownloads.State.Running || state is VoiceDownloads.State.Queued
             when {
                 busy -> buttons.addView(outlineButton("取消") { VoiceDownloadService.cancel(this, pack.id) },
@@ -198,6 +205,9 @@ class VoicePacksActivity : Activity() {
                     buttons.addView(filledButton(if (part > 0) "继续下载" else "下载") { VoiceDownloadService.start(this, pack.id) },
                         LinearLayout.LayoutParams(0, dp(38), 1f))
                 }
+                asr -> buttons.addView(filledButton("试一试") {
+                    startActivity(android.content.Intent(this, VoiceInputActivity::class.java))
+                }, LinearLayout.LayoutParams(0, dp(38), 1f))
                 else -> {
                     buttons.addView(filledButton(if (inUse) "使用中" else "使用") { use(pack) }.apply { isEnabled = !inUse; alpha = if (inUse) 0.55f else 1f },
                         LinearLayout.LayoutParams(0, dp(38), 1f))

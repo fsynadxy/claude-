@@ -37,6 +37,7 @@ class ChatInput(
     private val petRect: () -> Rect,
     private val onSend: (String) -> Unit,
     private val onExpand: () -> Unit,
+    private val onMic: () -> Unit,
     private val onPetTap: () -> Unit,
     private val onKeyboard: (Int?) -> Unit,
     private val onClosed: () -> Unit,
@@ -77,6 +78,14 @@ class ChatInput(
         }
     }
 
+    private val mic = TextView(context).apply {
+        text = "🎤"
+        textSize = 17f
+        gravity = Gravity.CENTER
+        contentDescription = "说话输入"
+        setOnClickListener { close(); onMic() }
+    }
+
     private val expand = TextView(context).apply {
         text = "⤢"
         textSize = 20f
@@ -115,8 +124,9 @@ class ChatInput(
         background = BubbleStyle.card(d)
         setPadding(dp(10), dp(10), dp(10), dp(10))
         addView(edit, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        addView(newTopic, LinearLayout.LayoutParams(dp(34), dp(36)).apply { leftMargin = dp(2) })
-        addView(expand, LinearLayout.LayoutParams(dp(34), dp(36)))
+        addView(mic, LinearLayout.LayoutParams(dp(34), dp(36)).apply { leftMargin = dp(2) })
+        addView(newTopic, LinearLayout.LayoutParams(dp(30), dp(36)))
+        addView(expand, LinearLayout.LayoutParams(dp(30), dp(36)))
         addView(sendButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(4) })
     }
 

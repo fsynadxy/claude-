@@ -113,6 +113,13 @@ class ChatActivity : Activity() {
             }
         }
         row.addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        row.addView(TextView(this).apply {
+            text = "🎤"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            contentDescription = "说话输入"
+            setOnClickListener { startActivityForResult(Intent(this@ChatActivity, VoiceInputActivity::class.java), REQ_VOICE) }
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(4) })
         sendButton = Button(this).apply {
             text = "发送"
             isAllCaps = false
@@ -156,6 +163,17 @@ class ChatActivity : Activity() {
         sessionId = ChatStore.currentId(this, card.id)
         history = ChatStore.load(this, card.id, sessionId)
         render()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_VOICE && resultCode == RESULT_OK) {
+            val text = data?.getStringExtra(VoiceInputActivity.EXTRA_TEXT) ?: return
+            val now = input.text.toString()
+            input.setText(if (now.isBlank()) text else "$now$text")
+            input.setSelection(input.text.length)
+        }
     }
 
     private fun smallButton(label: String, onClick: () -> Unit) = Button(this).apply {
@@ -374,5 +392,9 @@ class ChatActivity : Activity() {
             .setPositiveButton("删除") { _, _ -> ChatStore.delete(this, card.id, session.id); after() }
             .setNegativeButton("取消", null)
             .show()
+    }
+
+    companion object {
+        private const val REQ_VOICE = 21
     }
 }

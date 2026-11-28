@@ -33,6 +33,10 @@ class PetService : Service() {
                 controller?.resize(Prefs.size(this))
                 return START_STICKY
             }
+            ACTION_SKIN -> {
+                controller?.reloadSkin()
+                return START_STICKY
+            }
         }
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
@@ -44,6 +48,11 @@ class PetService : Service() {
             val wm = ctx.getSystemService(WindowManager::class.java)
             controller = PetController(ctx, wm).also {
                 it.onOpenChat = { openChat() }
+                it.onVoiceInput = {
+                    startActivity(Intent(this, VoiceInputActivity::class.java)
+                        .putExtra(VoiceInputActivity.EXTRA_TO_PET, true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
                 it.onRequestCapture = {
                     startActivity(Intent(this, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
@@ -159,6 +168,7 @@ class PetService : Service() {
     companion object {
         const val ACTION_STOP = "com.orangeflower.pet.STOP"
         const val ACTION_RESIZE = "com.orangeflower.pet.RESIZE"
+        const val ACTION_SKIN = "com.orangeflower.pet.SKIN"
         private const val CHANNEL = "pet"
         private const val NOTIFICATION_ID = 1
 
@@ -169,6 +179,11 @@ class PetService : Service() {
         private var instance: PetService? = null
 
         /** Shows a chat reply above the pet (main thread). */
+        /** Sends [text] to her as if typed in the bubble (used by voice input). */
+        fun chat(text: String) {
+            instance?.controller?.sendChat(text)
+        }
+
         fun speak(text: String) {
             instance?.controller?.speak(text)
         }

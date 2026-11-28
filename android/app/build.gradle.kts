@@ -7,7 +7,7 @@ plugins {
 }
 
 // Shown version; CI reads it for the APK name and the release tag.
-val appVersion = "1.4.0"
+val appVersion = "1.5.0"
 // CI run number becomes the version code, so each new APK installs over the previous one.
 val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
@@ -109,13 +109,30 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
+// Robolectric's Android runtime, fetched by Gradle (cached like any dependency) and used offline in tests.
+val robolectricRuntime: Configuration by configurations.creating
+val robolectricDeps = layout.buildDirectory.dir("robolectric-deps")
+val copyRobolectricRuntime by tasks.registering(Copy::class) {
+    from(robolectricRuntime)
+    into(robolectricDeps)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricRuntime)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricDeps.get().asFile.absolutePath)
+}
+
 dependencies {
+    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
     implementation(files(sherpaAar))
     // unpacks downloaded voice packs (.tar.bz2)
     implementation("org.apache.commons:commons-compress:1.27.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    // real Bitmap / ContentResolver for the import tests
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

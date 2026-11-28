@@ -4,29 +4,33 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
-import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
- * Loads pet frames from assets/pet. Every character frame shares one 640x800 canvas with the
- * feet on a common baseline, so frames are simply scaled to the window height.
+ * Loads the frames of a [Skin]. Every character frame shares one 640x800 canvas with the feet on a
+ * common baseline, so frames are simply scaled to the window height. Animations the skin lacks
+ * fall back (see [Skins.fallback]), ending at idle. Effect stickers are shared by all skins.
  */
-class Sprites(private val context: Context) {
+class Sprites(private val context: Context, val skin: Skin = Skins.active(context)) {
 
-    private val counts: Map<String, Int>
+    private val counts: Map<String, Int> = Skins.counts(context, skin)
     private var frameHeight = 0
 
     private val cache = object : LruCache<String, Bitmap>(56 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
-    init {
-        val text = context.assets.open("pet/manifest.json").bufferedReader().use { it.readText() }
-        val json = JSONObject(text)
-        counts = json.keys().asSequence().associateWith { json.getInt(it) }
+    /** Whether the skin has its own frames for [anim] (otherwise a fallback is shown). */
+    fun has(anim: String) = (counts[anim] ?: 0) > 0
+
+    /** The animation actually shown for [anim]. */
+    fun resolve(anim: String): String {
+        var a = anim
+        while (!has(a) && a != "idle") a = Skins.fallback(a)
+        return a
     }
 
-    fun count(anim: String): Int = counts[anim] ?: 0
+    fun count(anim: String): Int = counts[resolve(anim)] ?: 0
 
     fun setFrameHeight(height: Int) {
         if (height != frameHeight) {
@@ -37,20 +41,22 @@ class Sprites(private val context: Context) {
 
     /** Frame [index] (0-based, wraps around) of [anim], scaled to the current window height. */
     fun frame(anim: String, index: Int): Bitmap? {
-        val n = count(anim)
+        val a = resolve(anim)
+        val n = counts[a] ?: 0
         if (n == 0 || frameHeight <= 0) return null
-        val name = String.format(java.util.Locale.US, "%s_%02d", anim, Math.floorMod(index, n) + 1)
-        return load("pet/$name.webp", frameHeight, fitLongestSide = false)
+        val name = String.format(java.util.Locale.US, "%s_%02d", a, Math.floorMod(index, n) + 1)
+        return load("frame:$name", frameHeight, fitLongestSide = false) { skin.frameStream(context, name) }
     }
 
     /** Effect sticker scaled so its longest side is [size] px. */
-    fun effect(name: String, size: Int): Bitmap? = load("pet/fx_$name.webp", size, fitLongestSide = true)
+    fun effect(name: String, size: Int): Bitmap? =
+        load("fx:$name", size, fitLongestSide = true) { context.assets.open("pet/fx_$name.webp") }
 
-    private fun load(path: String, size: Int, fitLongestSide: Boolean): Bitmap? {
-        val key = "$path@$size"
+    private fun load(key0: String, size: Int, fitLongestSide: Boolean, open: () -> java.io.InputStream?): Bitmap? {
+        val key = "$key0@$size"
         cache.get(key)?.let { return it }
         val src = try {
-            context.assets.open(path).use { BitmapFactory.decodeStream(it) }
+            open()?.use { BitmapFactory.decodeStream(it) }
         } catch (e: Exception) {
             null
         } ?: return null

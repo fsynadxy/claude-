@@ -31,8 +31,9 @@ class PetController(private val context: Context, private val wm: WindowManager)
 
     private enum class State { IDLE, WALK, ACT, POKE, PAT, DRAG, FALL, LAND, SIT, SLEEP, CLIMB, HANG, FLY }
 
-    private val sprites = Sprites(context)
+    private var sprites = Sprites(context)
     var onOpenChat: (() -> Unit)? = null
+    var onVoiceInput: (() -> Unit)? = null
     val view = PetView(context)
     private val handler = Handler(Looper.getMainLooper())
     private val density = context.resources.displayMetrics.density
@@ -164,6 +165,7 @@ class PetController(private val context: Context, private val wm: WindowManager)
 
     @SuppressLint("ClickableViewAccessibility")
     fun start(sizeFactor: Float) {
+        Lines.book = sprites.skin.book
         refreshScreen()
         applySize(sizeFactor)
         x = rnd(screenW * 0.2f, screenW * 0.6f)
@@ -194,6 +196,14 @@ class PetController(private val context: Context, private val wm: WindowManager)
             wm.removeView(view)
         } catch (_: Exception) {
         }
+    }
+
+    /** Switches to the currently selected look (from the character screen). */
+    fun reloadSkin() {
+        sprites = Sprites(context)
+        sprites.setFrameHeight(winH)
+        Lines.book = sprites.skin.book
+        if (running) act("curtsy", 2.2f, false, 2.6f)
     }
 
     fun resize(sizeFactor: Float) {
@@ -592,6 +602,21 @@ class PetController(private val context: Context, private val wm: WindowManager)
         bubble.follow(cx, head, (y + winH * PetView.FEET).roundToInt(), screenW, topInset)
         chatInput?.setAnchor(cx, head)
 
+        // a look without frames for this animation shows a stand-in; a little motion keeps it readable
+        if (!sprites.has(frameAnim) && frameAnim != "blink" && frameAnim != "talk") {
+            when (frameAnim) {
+                "walk" -> offY -= abs(sin(t * 7f)) * winH * 0.025f
+                "happy" -> offY -= abs(sin(t * 5f)) * winH * 0.06f
+                "climb" -> offY -= abs(sin(t * 6f)) * winH * 0.015f
+                "fly" -> offY += sin(t * 20f) * winH * 0.008f
+                "angry", "poke" -> offY += sin(t * 40f) * winH * 0.004f
+                "sit", "sleep", "bored", "read", "tea" -> breath = 0.015f * sin(clock * 2f * Math.PI.toFloat() / 3.5f)
+                "dizzy", "pat", "shy", "wave", "curtsy", "hair" -> if (rot != null) {
+                    rot = (if (frameAnim == "dizzy") 7f else 3.5f) * sin(t * if (frameAnim == "dizzy") 5f else 3.5f)
+                    pivot = 0.975f
+                }
+            }
+        }
         val bmp = sprites.frame(frameAnim, frameIndex)
         if (bmp != null) view.frame = bmp
         view.mirror = mirror
@@ -685,13 +710,14 @@ class PetController(private val context: Context, private val wm: WindowManager)
             petRect = { petRect() },
             onSend = { sendChat(it) },
             onExpand = { onOpenChat?.invoke() },
+            onMic = { onVoiceInput?.invoke() },
             onPetTap = { onPetTapWhileChatting() },
             onKeyboard = { top -> onChatKeyboard(top) },
             onClosed = { chatInput = null },
         ).also { it.open(screenW) }
     }
 
-    private fun sendChat(text: String) {
+    fun sendChat(text: String) {
         if (!ChatConfig.isReady(context)) {
             say("先在设置里填好 API 吧，我才能回你。", 4f)
             onOpenSettings?.invoke()

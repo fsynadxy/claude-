@@ -13,7 +13,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-enum class VoiceKind { VITS, MATCHA, KOKORO }
+enum class VoiceKind { VITS, MATCHA, KOKORO, ASR }
 
 /** One file to fetch: a .tar.bz2 archive (extracted) or a single file saved as [saveAs]. */
 class VoiceDownload(val url: String, val sha256: String, val bytes: Long, val saveAs: String? = null)
@@ -139,7 +139,20 @@ object VoicePacks {
         ),
     )
 
-    fun find(id: String?) = all.firstOrNull { it.id == id }
+    /** Speech recognition for voice input (not a voice to speak with). */
+    val ASR = VoicePack(
+        id = "asr-sensevoice", name = "语音识别模型",
+        blurb = "用来把你说的话变成文字：中文、英文、日文、韩文、粤语都能听懂，会自动加标点。完全在手机上识别，录音不会上传。",
+        note = "SenseVoice Small（阿里巴巴 FunAudioLLM）。",
+        kind = VoiceKind.ASR,
+        downloads = listOf(VoiceDownload("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
+            "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e", 163_002_883)),
+        diskMb = 230,
+        keep = listOf("model.int8.onnx", "tokens.txt"),
+        rename = mapOf("model.int8.onnx" to "model.onnx"),
+    )
+
+    fun find(id: String?) = all.firstOrNull { it.id == id } ?: ASR.takeIf { it.id == id }
 
     /** Where a downloaded pack lives (the built-in voice is copied to files/tts by [Voice]). */
     fun dir(c: Context, id: String) = File(c.filesDir, "voices/$id")
