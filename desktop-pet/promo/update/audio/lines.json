@@ -48,5 +48,16 @@
   "text": "有空的话，来找我们聊聊吧。",
   "voice": "huayan",
   "dur": 2.27
+ },
+ "v11": {
+  "text": "我的呢？",
+  "voice": "melo",
+  "dur": 0.62
+ },
+ "v12": {
+  "text": "回 App 里去看。",
+  "spoken_as": "回诶屁屁里去看。",
+  "voice": "huayan",
+  "dur": 1.68
  }
 }
