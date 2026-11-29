@@ -2,4 +2,5 @@
 <full-backup-content>
     <exclude domain="file" path="tts/" />
     <exclude domain="file" path="voices/" />
+    <exclude domain="file" path="chat_images/" />
 </full-backup-content>

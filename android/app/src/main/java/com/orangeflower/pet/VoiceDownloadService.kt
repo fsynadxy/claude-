@@ -65,9 +65,15 @@ class VoiceDownloadService : Service() {
                     }
                 }, cancelled = { cancelCurrent })
                 VoiceDownloads.set(id, VoiceDownloads.State.Idle)
-                notifyDone("「${pack.name}」装好了", "回到语音包页面就能选用")
+                if (Pairing.onInstalled(applicationContext, id)) {
+                    notifyDone("「${pack.name}」装好了", "已经换上这个声音了，在语音包页面可以改")
+                } else {
+                    notifyDone("「${pack.name}」装好了", "回到语音包页面就能选用")
+                }
             } catch (e: VoicePacks.Cancelled) {
                 VoiceDownloads.set(id, VoiceDownloads.State.Idle)
+                // cancelled by hand: the default voice is not fetched by itself again (the voice screen still can)
+                if (id == DefaultVoices.MELO && !timedOut) DefaultVoices.decline(applicationContext)
             } catch (e: Throwable) {
                 val msg = e.message ?: e.javaClass.simpleName
                 VoiceDownloads.set(id, VoiceDownloads.State.Failed(msg))
@@ -128,8 +134,12 @@ class VoiceDownloadService : Service() {
             .build())
     }
 
+    /** Stopped by the system's time limit rather than by the user. */
+    @Volatile private var timedOut = false
+
     override fun onTimeout(startId: Int, fgsType: Int) {
         // Android 15 limits background data transfers; stop cleanly, the partial file is kept for resuming
+        timedOut = true
         cancelCurrent = true
         queue.clear()
         stopSelf()

@@ -202,7 +202,7 @@ object Voice {
         return t.replace(Regex("(?<![A-Za-z])[A-Z]{1,4}(?![A-Za-z])")) { m -> m.value.map { LETTERS[it - 'A'] }.joinToString("") }
     }
 
-    private val NAMES = listOf("Claude" to "克劳德", "Clau" to "克劳", "Anthropic" to "安索匹克", "OK" to "欧开")
+    private val NAMES = listOf("Claudette" to "克劳黛特", "Claude" to "克劳德", "Clau" to "克劳", "Anthropic" to "安索匹克", "OK" to "欧开")
     private val LETTERS = listOf("诶", "比", "西", "迪", "伊", "艾弗", "吉", "艾尺", "艾", "杰", "开", "艾勒", "艾姆",
         "恩", "欧", "屁", "克优", "阿", "艾斯", "提", "优", "维", "达不溜", "艾克斯", "歪", "贼")
 

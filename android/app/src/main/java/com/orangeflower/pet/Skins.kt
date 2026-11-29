@@ -49,6 +49,7 @@ class Skin(
 
 object Skins {
     const val DEFAULT = "clau"
+    const val CLAUDETTE = "whitedress"
 
     /** Every animation the pet uses, with what it is for (also shown in the import tutorial). */
     val ANIMS: List<Pair<String, String>> = listOf(
@@ -63,7 +64,7 @@ object Skins {
 
     private val builtins = listOf(
         Skin(DEFAULT, "Clau娘", "原版：抱着书、穿黑色束腰长裙的 Clau娘。", "pet", null, book = true, art = "art/clau.webp"),
-        Skin("whitedress", "Claudette", "穿着轻飘飘的白色荷叶边长裙、光着脚的 Claudette。", "skins/whitedress", null, book = false, art = "art/claudette.webp"),
+        Skin(CLAUDETTE, "Claudette", "穿着轻飘飘的白色荷叶边长裙、光着脚的 Claudette。", "skins/whitedress", null, book = false, art = "art/claudette.webp"),
     )
 
     private fun prefs(c: Context) = c.getSharedPreferences("pet", Context.MODE_PRIVATE)

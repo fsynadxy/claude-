@@ -2,6 +2,7 @@ package com.orangeflower.pet
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -182,6 +183,12 @@ class MainActivity : Activity() {
         val baseField = input("接口地址，例如 https://example.com/v1", ChatConfig.customBase(this), password = false)
         customBox.addView(formatGroup)
         customBox.addView(baseField, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+        customBox.addView(TextView(this).apply {
+            text = "填服务商文档里的“Base URL”，一般以 /v1 结尾（少了会自动试着补上）。中转站大多选“OpenAI 兼容格式”。" +
+                "家里电脑上的模型服务（Ollama、LM Studio 等）可以填 http://电脑的局域网IP:端口/v1，Key 可以不填。"
+            textSize = 12f
+            setTextColor(muted)
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(2) })
         root.addView(customBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
 
         val modelField = input("模型", "", password = false)
@@ -191,9 +198,11 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(2) })
         val keyField = input("API Key", "", password = true)
         val userField = input("她怎么称呼你（可空，默认“你”）", ChatConfig.rawUserName(this), password = false)
-        listOf(keyField, userField).forEach {
-            root.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
-        }
+        root.addView(keyField, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+        // custom provider only: ask the endpoint which models it has (also a quick check of address and key)
+        val modelsButton = outlineButton("查询这个接口有哪些模型") {}
+        root.addView(modelsButton, LinearLayout.LayoutParams(MATCH_PARENT, dp(40)).apply { topMargin = dp(6) })
+        root.addView(userField, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
 
         // unsaved edits per provider, so switching back and forth doesn't lose typing
         val editedKeys = ChatConfig.providers.associate { it.id to ChatConfig.keyFor(this, it.id) }.toMutableMap()
@@ -208,6 +217,8 @@ class MainActivity : Activity() {
             chips.forEach { (id, b) -> styleChip(b, id == p.id) }
             keyHint.text = p.keyHint
             customBox.visibility = if (p.id == ChatConfig.CUSTOM) View.VISIBLE else View.GONE
+            modelsButton.visibility = customBox.visibility
+            keyField.hint = if (p.id == ChatConfig.CUSTOM) "API Key（本地服务不需要可以不填）" else "API Key"
             modelField.setText(editedModels[p.id] ?: "")
             keyField.setText(editedKeys[p.id] ?: "")
             modelRow.removeAllViews()
@@ -247,26 +258,73 @@ class MainActivity : Activity() {
         editedModels[selected.id]?.let { modelField.setText(it) }
         showProvider(selected)
 
-        val testResult = TextView(this).apply { textSize = 13f; setTextColor(muted) }
-        fun saveChat() = ChatConfig.save(
-            this, selected.id, modelField.text.toString(), keyField.text.toString(), userField.text.toString(),
-            baseField.text.toString(), if (rbAnthropic.isChecked) ChatConfig.FORMAT_ANTHROPIC else ChatConfig.FORMAT_OPENAI,
-        )
+        val testResult = TextView(this).apply { textSize = 13f; setTextColor(muted); setTextIsSelectable(true) }
+        val customFormat = { if (rbAnthropic.isChecked) ChatConfig.FORMAT_ANTHROPIC else ChatConfig.FORMAT_OPENAI }
+        fun saveChat() {
+            ChatConfig.save(
+                this, selected.id, modelField.text.toString(), keyField.text.toString(), userField.text.toString(),
+                baseField.text.toString(), customFormat(),
+            )
+            // show what was stored: tidied address, key without stray spaces
+            if (selected.id == ChatConfig.CUSTOM) baseField.setText(ChatConfig.customBase(this))
+            keyField.setText(ChatConfig.keyFor(this, selected.id))
+            modelField.setText(ChatConfig.modelFor(this, selected))
+        }
+        fun plainHttpWarning() =
+            if (selected.id == ChatConfig.CUSTOM && ChatConfig.customBase(this).startsWith("http://", ignoreCase = true))
+                "\n提示：http:// 不加密，Key 和聊天内容会明文传输，只建议在自己家的局域网里用。" else ""
+        modelsButton.setOnClickListener {
+            val base = baseField.text.toString()
+            if (ChatConfig.normalizeBase(base).isEmpty()) {
+                testResult.text = "先填好接口地址"
+                return@setOnClickListener
+            }
+            testResult.text = "正在查询……"
+            ChatClient.listModels(customFormat(), base, keyField.text.toString()) { r ->
+                if (isDestroyed) return@listModels
+                r.onSuccess { found ->
+                    found.fixedBase?.let { baseField.setText(it) }
+                    val fixed = if (found.fixedBase != null) "（地址后面自动补上了 /v1）" else ""
+                    if (found.ids.isEmpty()) {
+                        testResult.text = "接口通了$fixed，但它没有列出模型，模型名请照服务商的说明填写。"
+                        return@onSuccess
+                    }
+                    testResult.text = "接口通了$fixed，找到 ${found.ids.size} 个模型，点一个填进去。"
+                    AlertDialog.Builder(this)
+                        .setTitle("选一个模型")
+                        .setItems(found.ids.toTypedArray()) { _, i -> modelField.setText(found.ids[i]) }
+                        .setNegativeButton("取消", null)
+                        .show()
+                }.onFailure { e ->
+                    testResult.text = "没查到：${ChatClient.explain(e)}\n有的接口不提供模型列表，那就照服务商的说明直接填模型名，再点“保存并测试”。"
+                }
+            }
+        }
         val chatButtons = LinearLayout(this)
         chatButtons.addView(outlineButton("保存") {
             saveChat()
-            testResult.text = "已保存，现在使用 ${selected.label}"
+            testResult.text = "已保存，现在使用 ${selected.label}" + plainHttpWarning()
         }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(8) })
         chatButtons.addView(outlineButton("保存并测试") {
             saveChat()
             if (!ChatConfig.isReady(this)) {
-                testResult.text = if (selected.id == ChatConfig.CUSTOM) "接口地址、模型和 Key 都要填写" else "模型和 Key 都要填写"
+                testResult.text = if (selected.id == ChatConfig.CUSTOM) "接口地址和模型都要填写" else "模型和 Key 都要填写"
                 return@outlineButton
             }
             testResult.text = "正在问她……"
             val card = CardStore.active(this)
+            val testedProvider = selected
             ChatClient.send(this, card, listOf(Msg("user", "用一句话跟我打个招呼吧。"))) { r ->
-                testResult.text = r.fold({ "连上了。「${card.name}」说：${Emotion.strip(it)}" }, { "没连上：${it.message}" })
+                if (isDestroyed) return@send
+                r.onSuccess { reply ->
+                    val fixed = reply.fixedBase?.let { f ->
+                        if (selected.id == testedProvider.id) baseField.setText(f)
+                        "\n（地址后面自动补上了 /v1，已经改好保存）"
+                    } ?: ""
+                    testResult.text = "连上了。「${card.name}」说：${Emotion.strip(reply.text)}$fixed" + plainHttpWarning()
+                }.onFailure { e ->
+                    testResult.text = "没连上：${ChatClient.explain(e)}" + plainHttpWarning()
+                }
             }
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         root.addView(chatButtons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
@@ -321,7 +379,7 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
         root.addView(TextView(this).apply {
-            text = "语音在手机上离线合成（开源 sherpa-onnx），不联网、不收费。默认是内置的华燕；在“语音包”里可以下载别的声音，还能调语速、挑声线。"
+            text = "语音在手机上离线合成（开源 sherpa-onnx），不联网、不收费。华燕是内置的；Claudette 的搭配声音 Melo 会在连上 Wi-Fi 时自动下载。在“语音包”里还能下载别的声音、调语速、挑声线。"
             textSize = 12f
             setTextColor(muted)
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(2) })
@@ -335,7 +393,9 @@ class MainActivity : Activity() {
         voiceButtons.addView(outlineButton("试听语音") {
             voiceStatus.text = "正在准备语音……（第一次需要几秒）"
             val started = System.currentTimeMillis()
-            VoiceClient.speak(this, listOf("你好，我是 Clau娘。", "这样说话，听得清楚吗？"), onSentence = { i, sec ->
+            val lines = if (CardStore.active(this).id == CardStore.CLAUDETTE_ID) listOf("嗯，我是 Claudette。", "这样说话，听得清吗？")
+                else listOf("你好，我是 Clau娘。", "这样说话，听得清楚吗？")
+            VoiceClient.speak(this, lines, onSentence = { i, sec ->
                 if (i == 0) voiceStatus.text = "正在朗读（准备用了 ${(System.currentTimeMillis() - started) / 100 / 10.0} 秒）"
             }, onDone = { ok ->
                 voiceStatus.text = if (ok) "语音正常" else "语音没能播放：${VoiceClient.lastError ?: "未知原因"}\n诊断信息里可能有更多细节。"
@@ -363,6 +423,7 @@ class MainActivity : Activity() {
                 "· 单击：她头顶会弹出输入框，和她聊天；双击：戳她，连着戳会生气",
                 "· 连点三下：让她看看现在的屏幕（识图）",
                 "· 输入框右边的 ⤢ 可以打开完整的聊天记录，＋ 开新话题，🎤 说话输入（要先在“语音包”里下载识别模型）",
+                "· 聊天窗口里点 🖼 可以发图片给她（模型要支持识图；不支持的话她会直说没看到）",
                 "· 长按：摸摸头，摸久了会害羞；摸头、戳、甩她都会由模型按角色性格回应",
                 "· 她的表情会跟着回复内容变化（开心、害羞、生气、委屈、惊讶、思考）",
                 "· 拖动：把她拎起来，松手会掉下去；使劲晃会晕",
@@ -440,10 +501,24 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        VoiceDownloads.listen(onVoiceDownload)
+        DefaultVoices.check(this) { pack -> askMeloOnMobileData(pack) }
         Updates.check(this, force = false) { r ->
             val rel = r.getOrNull() ?: return@check
             if (!isDestroyed && !Updates.isIgnored(this, rel.version)) showUpdate(rel)
         }
+    }
+
+    /** On mobile data the default voice is not fetched by itself: ask once. */
+    private fun askMeloOnMobileData(pack: VoicePack) {
+        AlertDialog.Builder(this)
+            .setTitle("下载 Claudette 的声音？")
+            .setMessage("${pack.name}（约 ${pack.downloadMb} MB）是 Claudette 的搭配声音，还没有下载。现在用的是移动数据，要现在下载吗？\n\n选“等 Wi-Fi”的话，下次连着 Wi-Fi 打开 App 时会自动下载。")
+            .setPositiveButton("现在下载") { _, _ -> DefaultVoices.start(this); refresh() }
+            .setNeutralButton("不用了") { _, _ -> DefaultVoices.decline(this) }
+            .setNegativeButton("等 Wi-Fi") { _, _ -> DefaultVoices.waitForWifi(this) }
+            .setCancelable(false)
+            .show()
     }
 
     private fun showUpdate(rel: Updates.Release) {
@@ -505,14 +580,31 @@ class MainActivity : Activity() {
             shownSkin = skin.id
             skin.frameStream(this, "idle_01")?.use { portrait.setImageBitmap(BitmapFactory.decodeStream(it)) }
         }
-        voiceLabel.text = "当前声音：${VoicePacks.find(VoiceSettings.packId(this))?.name ?: "华燕"}"
+        showVoice()
         val canOverlay = Settings.canDrawOverlays(this)
         toggle.text = if (PetService.running) "让她回去休息" else "请她出来"
         status.text = when {
             !canOverlay -> "需要“显示在其他应用上层”权限，她才能出现在桌面上"
             PetService.running -> "她正在屏幕上陪着你"
-            else -> "她在这里安静地看书"
+            skin.book -> "她在这里安静地看书"
+            else -> "她在这里发呆"
         }
+    }
+
+    private fun showVoice() {
+        val melo = VoiceDownloads.state(DefaultVoices.MELO)
+        voiceLabel.text = "当前声音：${VoicePacks.find(VoiceSettings.packId(this))?.name ?: "华燕"}" + when (melo) {
+            is VoiceDownloads.State.Running -> "（Melo 正在后台下载 ${melo.done * 100 / maxOf(1L, melo.total)}%）"
+            is VoiceDownloads.State.Queued -> "（Melo 准备下载）"
+            else -> ""
+        }
+    }
+
+    private val onVoiceDownload: () -> Unit = { if (!isDestroyed) showVoice() }
+
+    override fun onPause() {
+        super.onPause()
+        VoiceDownloads.unlisten(onVoiceDownload)
     }
 
     private fun onToggle() {

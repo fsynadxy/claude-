@@ -22,7 +22,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.concurrent.thread
@@ -57,8 +59,17 @@ class SkinsActivity : Activity() {
             setBackgroundColor(paper)
         }
         root.addView(title("形象", 22f))
-        root.addView(small("选一个她在桌面上的样子。选中后马上生效，聊天记录和设置都不受影响。"),
+        root.addView(small("选一个她在桌面上的样子。选中后马上生效，聊天记录都还在。"),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+        root.addView(Switch(this).apply {
+            text = "换形象时，一起换上搭配的角色卡和声音"
+            textSize = 14f
+            setTextColor(ink)
+            isChecked = Pairing.enabled(this@SkinsActivity)
+            setOnCheckedChangeListener { _, on -> Pairing.setEnabled(this@SkinsActivity, on) }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+        root.addView(small("Clau娘 搭配 Claude大小姐 和华燕，Claudette 搭配她自己的角色卡和 Melo。之后在角色卡或语音包里换成别的，也会记住：下次换回这个形象时，用的还是你选的那套。"),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(2) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
 
@@ -154,9 +165,33 @@ class SkinsActivity : Activity() {
     }
 
     private fun use(skin: Skin) {
-        Skins.setActive(this, skin.id)
+        val out = Pairing.switchLook(this, skin)
         if (PetService.running) startService(Intent(this, PetService::class.java).setAction(PetService.ACTION_SKIN))
         render()
+        if (!out.changed) return
+        val parts = listOfNotNull(
+            out.card?.let { "角色卡换成「${it.name}」" },
+            out.voice?.let { "声音换成${it.name}" },
+        )
+        if (parts.isNotEmpty()) {
+            Toast.makeText(this, parts.joinToString("，") + "。想换回来可以去角色卡或语音包里改。", Toast.LENGTH_LONG).show()
+        }
+        out.waitingFor?.let { askVoice(skin, it) }
+    }
+
+    /** The look's voice is not downloaded yet: it switches over once it is; offer to fetch it now if nothing is fetching it. */
+    private fun askVoice(skin: Skin, pack: VoicePack) {
+        val st = VoiceDownloads.state(pack.id)
+        if (st is VoiceDownloads.State.Running || st is VoiceDownloads.State.Queued) {
+            Toast.makeText(this, "${pack.name}正在下载，下好后${skin.name}会自动换上这个声音。", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("${skin.name} 的声音还没下载")
+            .setMessage("${skin.name} 搭配的声音是${pack.name}（约 ${pack.downloadMb} MB）。现在下载吗？下好后会自动换上；在那之前先用现在的声音。")
+            .setPositiveButton("下载") { _, _ -> VoiceDownloadService.start(this, pack.id) }
+            .setNegativeButton("先不用", null)
+            .show()
     }
 
     private fun rename(skin: Skin) {

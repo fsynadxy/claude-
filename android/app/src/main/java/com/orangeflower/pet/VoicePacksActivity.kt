@@ -265,6 +265,7 @@ class VoicePacksActivity : Activity() {
 
     private fun use(pack: VoicePack) {
         VoiceSettings.setPack(this, pack.id)
+        Pairing.clearPending(this)   // picked by hand: don't switch away when another download finishes
         VoiceClient.prepare(this)   // load it now, so her next sentence starts quickly
         tryStatus.text = "已换成「${pack.name}」" + if (pack.heavy) "，第一次加载要多等几秒" else ""
         renderPacks()

@@ -54,30 +54,59 @@ object ChatConfig {
 
     fun base(c: Context): String {
         val p = provider(c)
-        return if (p.id == CUSTOM) prefs(c).getString("base_custom", "") ?: "" else p.base
+        return if (p.id == CUSTOM) customBase(c) else p.base
     }
 
     fun model(c: Context): String = modelFor(c, provider(c))
     fun key(c: Context): String = keyFor(c, provider(c).id)
 
-    fun modelFor(c: Context, p: Provider) = (prefs(c).getString("model_${p.id}", "") ?: "").ifBlank { p.models.firstOrNull() ?: "" }
-    fun keyFor(c: Context, id: String) = prefs(c).getString("key_$id", "") ?: ""
-    fun customBase(c: Context) = prefs(c).getString("base_custom", "") ?: ""
+    fun modelFor(c: Context, p: Provider) = cleanModel(prefs(c).getString("model_${p.id}", "") ?: "").ifBlank { p.models.firstOrNull() ?: "" }
+    fun keyFor(c: Context, id: String) = cleanKey(prefs(c).getString("key_$id", "") ?: "")
+    fun customBase(c: Context) = normalizeBase(prefs(c).getString("base_custom", "") ?: "")
     fun customFormat(c: Context) = prefs(c).getString("format_custom", FORMAT_OPENAI) ?: FORMAT_OPENAI
+    fun setCustomBase(c: Context, base: String) = prefs(c).edit().putString("base_custom", normalizeBase(base)).apply()
 
     fun userName(c: Context) = (prefs(c).getString("user", "") ?: "").ifBlank { "你" }
     fun rawUserName(c: Context) = prefs(c).getString("user", "") ?: ""
-    fun isReady(c: Context) = key(c).isNotBlank() && base(c).isNotBlank() && model(c).isNotBlank()
+
+    /** A custom endpoint may need no key (a model server on the home network, for example). */
+    fun isReady(c: Context) = base(c).isNotBlank() && model(c).isNotBlank() &&
+        (key(c).isNotBlank() || provider(c).id == CUSTOM)
+
+    fun endpoint(c: Context) = Endpoint(format(c), base(c).trimEnd('/'), model(c), key(c), provider(c).id == CUSTOM)
 
     fun save(c: Context, providerId: String, model: String, key: String, user: String, customBase: String, customFormat: String) {
         val e = prefs(c).edit()
             .putString("provider", providerId)
-            .putString("model_$providerId", model.trim())
-            .putString("key_$providerId", key.trim())
+            .putString("model_$providerId", cleanModel(model))
+            .putString("key_$providerId", cleanKey(key))
             .putString("user", user.trim())
-        if (providerId == CUSTOM) e.putString("base_custom", customBase.trim()).putString("format_custom", customFormat)
+        if (providerId == CUSTOM) e.putString("base_custom", normalizeBase(customBase)).putString("format_custom", customFormat)
         e.apply()
     }
+
+    private val invisible = Regex("[\\s\\u200B-\\u200D\\u2060\\uFEFF]")
+
+    /**
+     * Tidies a typed endpoint: full-width punctuation from Chinese keyboards, spaces, a missing
+     * https://, and a pasted full request path (…/chat/completions or …/messages) all become a plain base URL.
+     */
+    internal fun normalizeBase(raw: String): String {
+        var s = raw.trim()
+            .replace('：', ':').replace('／', '/').replace('。', '.').replace('．', '.')
+            .replace(invisible, "")
+        if (s.isEmpty()) return ""
+        if (!Regex("^[A-Za-z][A-Za-z0-9+.-]*://").containsMatchIn(s)) s = "https://$s"
+        s = s.trimEnd('/')
+        listOf("/chat/completions", "/messages", "/completions").firstOrNull { s.endsWith(it, ignoreCase = true) }
+            ?.let { s = s.dropLast(it.length) }
+        return s.trimEnd('/')
+    }
+
+    /** Keys copied from web pages or chat apps often carry spaces, zero-width characters or a "Bearer " prefix. */
+    internal fun cleanKey(raw: String) = raw.trim().replace(Regex("^(?i)bearer\\s+"), "").replace(invisible, "")
+
+    internal fun cleanModel(raw: String) = raw.replace(invisible, "")
 
     /** Settings saved by 1.0.3 (single format/base/model/key) become the matching provider entry. */
     private fun migrate(c: Context) {
@@ -94,7 +123,29 @@ object ChatConfig {
     }
 }
 
-data class Msg(val role: String, val content: String)
+/**
+ * One chat message. [image] names a picture the user sent (in files/chat_images); [note] is a
+ * remark the app shows under a reply, such as "the model could not see the picture".
+ */
+data class Msg(val role: String, val content: String, val image: String? = null, val note: String? = null)
+
+/** User messages that come with a picture start with this. */
+const val IMAGE_PREFIX = "【图片】"
+
+/** Where requests go. */
+data class Endpoint(val format: String, val base: String, val model: String, val key: String, val custom: Boolean)
+
+/** A reply, plus what had to be worked around to get it. */
+data class Reply(
+    val text: String,
+    /** The model turned the picture away, so the message went without it (and she was told so). */
+    val imageDropped: Boolean = false,
+    /** The custom endpoint only worked with /v1 added; this is the address that worked. */
+    val fixedBase: String? = null,
+)
+
+/** The server answered with an error status, or with something that is not JSON (a web page, say). */
+class ApiError(val code: Int, val detail: String, val notJson: Boolean = false) : IllegalStateException("HTTP $code：$detail")
 
 /** Expression tag the model puts at the start of a reply, e.g. 【开心】. */
 object Emotion {
@@ -151,7 +202,9 @@ object ChatStore {
     fun autoTitle(list: List<Msg>): String {
         val first = list.firstOrNull { it.role == "user" && !it.content.startsWith(ACTION_PREFIX) && !it.content.startsWith("【识图】") }
             ?: return ""
-        val line = first.content.trim().lineSequence().first().trim()
+        val text = first.content.removePrefix(IMAGE_PREFIX).trim()
+        if (text.isEmpty()) return "图片"
+        val line = text.lineSequence().first().trim()
         return if (line.length > 16) line.take(16) + "…" else line
     }
 
@@ -199,7 +252,8 @@ object ChatStore {
         val arr = JSONArray(raw)
         MutableList(arr.length()) { i ->
             val o = arr.getJSONObject(i)
-            Msg(o.getString("role"), o.getString("content"))
+            Msg(o.getString("role"), o.getString("content"),
+                o.optString("image").ifBlank { null }, o.optString("note").ifBlank { null })
         }
     } catch (e: Exception) {
         mutableListOf()
@@ -223,7 +277,12 @@ object ChatStore {
         val i = idx.list.indexOfFirst { it.id == sid }
         if (i < 0) return
         val arr = JSONArray()
-        list.takeLast(KEEP).forEach { arr.put(JSONObject().put("role", it.role).put("content", it.content)) }
+        list.takeLast(KEEP).forEach { m ->
+            val o = JSONObject().put("role", m.role).put("content", m.content)
+            m.image?.let { o.put("image", it) }
+            m.note?.let { o.put("note", it) }
+            arr.put(o)
+        }
         prefs(c).edit().putString(msgKey(cardId, sid), arr.toString()).apply()
         val s = idx.list[i]
         idx.list[i] = s.copy(title = if (s.named) s.title else autoTitle(list), updated = System.currentTimeMillis())
@@ -262,7 +321,9 @@ object ChatStore {
     fun delete(c: Context, cardId: String, sid: String) {
         val idx = index(c, cardId)
         if (!idx.list.removeAll { it.id == sid }) return
+        val pictures = load(c, cardId, sid).mapNotNull { it.image }
         prefs(c).edit().remove(msgKey(cardId, sid)).apply()
+        ChatImages.delete(c, pictures)
         if (idx.list.isEmpty()) {
             val fresh = newId()
             idx.list.add(Session(fresh, "", System.currentTimeMillis()))
@@ -278,15 +339,29 @@ object ChatStore {
     fun deleteCard(c: Context, cardId: String) {
         val p = prefs(c)
         val e = p.edit()
-        p.all.keys.filter { it == cardId || it == idxKey(cardId) || it.startsWith("msg:$cardId:") }.forEach { e.remove(it) }
+        val keys = p.all.keys.filter { it == cardId || it == idxKey(cardId) || it.startsWith("msg:$cardId:") }
+        val pictures = keys.filter { it.startsWith("msg:") }.flatMap { k -> (p.getString(k, null)?.let { parse(it) } ?: emptyList()).mapNotNull { it.image } }
+        keys.forEach { e.remove(it) }
         e.apply()
+        ChatImages.delete(c, pictures)
     }
+
+    /** Every picture still referred to by some conversation (the rest can be cleaned up). */
+    fun referencedImages(c: Context): Set<String> =
+        prefs(c).all.filter { it.key.startsWith("msg:") }.values.filterIsInstance<String>()
+            .flatMap { raw -> parse(raw).mapNotNull { it.image } }.toSet()
 }
 
 /** Talks to an Anthropic Messages or OpenAI Chat Completions compatible endpoint. */
 object ChatClient {
     private val pool = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+
+    /** "base|model" pairs that turned pictures away in this run, so later pictures skip the failing try. */
+    private val noVision: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+    const val NOTE_NO_VISION = "当前模型不支持识图，图片没有发给她"
+    private const val DROPPED = "（系统提示：这张图片没能发给你，因为当前模型不支持识图，你没有看到图片内容。）"
 
     private const val PET_NOTE =
         "【桌宠说明】你现在住在{{user}}的手机屏幕上，是一个Q版桌宠。你的回复会先显示在头顶的小气泡里，" +
@@ -298,7 +373,9 @@ object ChatClient {
             "\n当{{user}}的消息以【互动】开头时，表示{{user}}在屏幕上对你做了这个动作，而不是在说话。" +
             "用一两句简短、符合你性格的反应回应，不要复述动作本身。" +
             "\n当{{user}}的消息以【识图】开头时，附带的图片是{{user}}手机当前屏幕的截图（截图里没有你自己）。" +
-            "像陪在旁边的朋友一样，简短说说你看到了什么、{{user}}可能在做什么，有用的话顺便给一点建议；看不清或不确定就直说。"
+            "像陪在旁边的朋友一样，简短说说你看到了什么、{{user}}可能在做什么，有用的话顺便给一点建议；看不清或不确定就直说。" +
+            "\n当{{user}}的消息以【图片】开头时，表示{{user}}给你发了一张图片，后面是{{user}}说的话（也可能没有）。看清图片再回应。" +
+            "如果这条消息里其实没有附带图片，或者你看不到图片的内容，就照实说你没看到，不要猜测或编造图片里有什么。"
 
     fun systemPrompt(c: Context, card: Card): String {
         val user = ChatConfig.userName(c)
@@ -308,19 +385,23 @@ object ChatClient {
     }
 
     /**
-     * Adds [userText] to the card's current conversation, asks the model and stores the reply in that
-     * same conversation, even if another one is opened meanwhile. Returns that conversation's id.
+     * Adds [userText] (with the stored picture [imageFile], if any) to the card's current conversation,
+     * asks the model and stores the reply in that same conversation, even if another one is opened
+     * meanwhile. [image] is an extra base64 JPEG that is sent but not kept (a screenshot). Returns the conversation's id.
      */
-    fun ask(c: Context, card: Card, userText: String, image: String? = null, done: (Result<String>) -> Unit): String {
+    fun ask(
+        c: Context, card: Card, userText: String, image: String? = null, imageFile: String? = null,
+        done: (Result<Reply>) -> Unit,
+    ): String {
         val app = c.applicationContext
         val sid = ChatStore.currentId(app, card.id)
         val history = ChatStore.load(app, card.id, sid)
-        history.add(Msg("user", userText))
+        history.add(Msg("user", userText, image = imageFile))
         ChatStore.save(app, card.id, history, sid)
         send(app, card, history, image) { result ->
             result.onSuccess { reply ->
                 val h = ChatStore.load(app, card.id, sid)
-                h.add(Msg("assistant", reply))
+                h.add(Msg("assistant", reply.text, note = if (reply.imageDropped) NOTE_NO_VISION else null))
                 ChatStore.save(app, card.id, h, sid)
             }
             done(result)
@@ -329,124 +410,247 @@ object ChatClient {
     }
 
     /** Sends [history] (ending with the user's message) and calls [done] on the main thread. */
-    fun send(c: Context, card: Card, history: List<Msg>, image: String? = null, done: (Result<String>) -> Unit) {
+    fun send(c: Context, card: Card, history: List<Msg>, image: String? = null, done: (Result<Reply>) -> Unit) {
         val app = c.applicationContext
-        val format = ChatConfig.format(app)
-        val base = ChatConfig.base(app).trimEnd('/')
-        val model = ChatConfig.model(app)
-        val key = ChatConfig.key(app)
+        val ep = ChatConfig.endpoint(app)
         val system = systemPrompt(app, card)
-        val turns = normalize(history.takeLast(16))
+        val recent = history.takeLast(16)
         pool.execute {
-            val result = runCatching {
-                if (format == ChatConfig.FORMAT_OPENAI) openAi(base, model, key, system, turns, image)
-                else anthropic(base, model, key, system, turns, image)
+            val result = runCatching { request(ep, system, recent, image) { name -> ChatImages.base64(app, name) } }
+            result.getOrNull()?.fixedBase?.let { fixed ->
+                if (ChatConfig.endpoint(app).base == ep.base) ChatConfig.setCustomBase(app, fixed)
             }
             main.post { done(result) }
         }
     }
 
-    /** Merges consecutive same-role turns and drops leading assistant turns (APIs expect a user turn first). */
-    internal fun normalize(list: List<Msg>): List<Msg> {
-        val out = mutableListOf<Msg>()
-        for (m in list) {
-            if (out.isEmpty() && m.role != "user") continue
+    // ------------------------------------------------------------------ request building (blocking)
+
+    internal class Turn(val role: String, val text: String, val images: List<String>)
+
+    /** Stored pictures that go along: the newest message's, and one just before it for a follow-up question. */
+    internal fun picturesToSend(history: List<Msg>): List<Int> {
+        val out = mutableListOf<Int>()
+        for (i in history.indices.reversed()) {
+            if (history.size - i > 4 || out.size >= 2) break
+            if (history[i].role == "user" && history[i].image != null) out += i
+        }
+        return out
+    }
+
+    /**
+     * Sends [history] to [ep]. Pictures go along where the model takes them; if it turns them away the
+     * message is sent again without, telling her she could not see it. A custom endpoint that answers
+     * "not found" or with a web page is tried once more with /v1 added.
+     */
+    internal fun request(ep: Endpoint, system: String, history: List<Msg>, extraImage: String?, loadImage: (String) -> String?): Reply {
+        val pictures = HashMap<Int, MutableList<String>>()
+        for (i in picturesToSend(history)) history[i].image?.let(loadImage)?.let { pictures.getOrPut(i) { mutableListOf() } += it }
+        if (extraImage != null && history.isNotEmpty()) pictures.getOrPut(history.lastIndex) { mutableListOf() } += extraImage
+        val latestHasPicture = history.isNotEmpty() && history.last().role == "user" && pictures.containsKey(history.lastIndex)
+        val visionKey = ep.base + "|" + ep.model
+
+        fun attempt(base: String): Reply {
+            fun plain() = call(ep, base, system, turns(history, emptyMap(), dropNote = latestHasPicture))
+            if (pictures.isEmpty()) return Reply(plain())
+            if (visionKey in noVision) return Reply(plain(), imageDropped = latestHasPicture)
+            return try {
+                Reply(call(ep, base, system, turns(history, pictures, dropNote = false)))
+            } catch (e: ApiError) {
+                if (!imageRejected(e)) throw e
+                val text = plain()   // if this fails as well, the picture was not the problem
+                noVision += visionKey
+                Reply(text, imageDropped = latestHasPicture)
+            }
+        }
+
+        return try {
+            attempt(ep.base)
+        } catch (e: ApiError) {
+            val alt = if (ep.custom && (e.code == 404 || e.code == 405 || e.notJson)) withV1(ep.base) else null
+            if (alt == null) throw e
+            val r = try { attempt(alt) } catch (e2: Exception) { throw e }
+            r.copy(fixedBase = alt)
+        }
+    }
+
+    /** The same base with /v1 added, unless its path already has a version segment. */
+    internal fun withV1(base: String): String? {
+        val path = try { URL(base).path } catch (e: Exception) { return null }
+        if (Regex("/v\\d+[a-z]*(/|$)").containsMatchIn(path)) return null
+        return base.trimEnd('/') + "/v1"
+    }
+
+    private val imageWords = listOf("image", "vision", "multimodal", "multi-modal", "图片", "图像", "视觉", "多模态")
+
+    /** Whether an error looks like "this model can't take pictures" rather than a wrong key or address. */
+    internal fun imageRejected(e: ApiError): Boolean {
+        if (e.notJson || e.code in setOf(401, 402, 403, 404, 405, 429)) return false
+        return e.code in setOf(400, 413, 415, 422) || imageWords.any { e.detail.contains(it, ignoreCase = true) }
+    }
+
+    /**
+     * Merges consecutive same-role messages and drops leading assistant ones (APIs want a user turn first).
+     * [pictures] maps message indices to base64 JPEGs; with [dropNote] the last message is told its picture did not come through.
+     */
+    internal fun turns(history: List<Msg>, pictures: Map<Int, List<String>>, dropNote: Boolean): List<Turn> {
+        val out = mutableListOf<Turn>()
+        history.forEachIndexed { i, m ->
+            if (out.isEmpty() && m.role != "user") return@forEachIndexed
+            val text = if (dropNote && i == history.lastIndex) withDropNote(m.content) else m.content
+            val imgs = pictures[i] ?: emptyList()
             if (out.isNotEmpty() && out.last().role == m.role) {
-                out[out.size - 1] = Msg(m.role, out.last().content + "\n" + m.content)
+                val prev = out.removeAt(out.lastIndex)
+                out += Turn(m.role, prev.text + "\n" + text, prev.images + imgs)
             } else {
-                out.add(m)
+                out += Turn(m.role, text, imgs)
             }
         }
         return out
     }
 
-    private fun anthropic(base: String, model: String, key: String, system: String, turns: List<Msg>, image: String?): String {
+    internal fun normalize(list: List<Msg>): List<Msg> = turns(list, emptyMap(), false).map { Msg(it.role, it.text) }
+
+    /** Puts the "the picture did not come through" remark right after the 【图片】 or 【识图】 marker. */
+    private fun withDropNote(text: String): String {
+        for (marker in listOf(IMAGE_PREFIX, "【识图】")) {
+            if (text.startsWith(marker)) return marker + DROPPED + text.removePrefix(marker)
+        }
+        return DROPPED + text
+    }
+
+    private fun call(ep: Endpoint, base: String, system: String, turns: List<Turn>): String =
+        if (ep.format == ChatConfig.FORMAT_OPENAI) openAi(base, ep.model, ep.key, system, turns)
+        else anthropic(base, ep.model, ep.key, system, turns)
+
+    private fun anthropic(base: String, model: String, key: String, system: String, turns: List<Turn>): String {
         val url = if (base.endsWith("/messages")) base else "$base/messages"
         val msgs = JSONArray()
-        turns.forEachIndexed { i, m ->
-            if (image != null && i == turns.lastIndex && m.role == "user") {
-                val content = JSONArray()
-                    .put(JSONObject().put("type", "image").put("source",
-                        JSONObject().put("type", "base64").put("media_type", "image/jpeg").put("data", image)))
-                    .put(JSONObject().put("type", "text").put("text", m.content))
-                msgs.put(JSONObject().put("role", "user").put("content", content))
-            } else {
-                msgs.put(JSONObject().put("role", m.role).put("content", m.content))
+        for (t in turns) {
+            if (t.images.isEmpty()) {
+                msgs.put(JSONObject().put("role", t.role).put("content", t.text))
+                continue
             }
+            val content = JSONArray()
+            t.images.forEach { img ->
+                content.put(JSONObject().put("type", "image").put("source",
+                    JSONObject().put("type", "base64").put("media_type", "image/jpeg").put("data", img)))
+            }
+            content.put(JSONObject().put("type", "text").put("text", t.text))
+            msgs.put(JSONObject().put("role", t.role).put("content", content))
         }
         val body = JSONObject()
             .put("model", model)
             .put("max_tokens", 600)
             .put("system", system)
             .put("messages", msgs)
+        val headers = mutableMapOf("anthropic-version" to "2023-06-01")
+        if (key.isNotEmpty()) headers["x-api-key"] = key
         // the official API wants only x-api-key; gateways such as OpenCode also accept a bearer token
-        val bearer = if (base.contains("api.anthropic.com")) null else key
-        val json = post(url, body, mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01"), bearer)
-        val content = json.optJSONArray("content") ?: throw IllegalStateException(errorText(json))
+        val bearer = if (key.isEmpty() || base.contains("api.anthropic.com")) null else key
+        val json = post(url, body, headers, bearer)
+        val content = json.optJSONArray("content") ?: throw ApiError(200, errorText(json))
         val sb = StringBuilder()
         for (i in 0 until content.length()) {
-            val part = content.getJSONObject(i)
+            val part = content.optJSONObject(i) ?: continue
             if (part.optString("type") == "text") sb.append(part.optString("text"))
         }
-        return sb.toString().trim().ifEmpty { throw IllegalStateException("她没有说话（空回复）") }
+        return clean(sb.toString()).ifEmpty { throw IllegalStateException("她没有说话（空回复）") }
     }
 
-    private fun openAi(base: String, model: String, key: String, system: String, turns: List<Msg>, image: String?): String {
+    private fun openAi(base: String, model: String, key: String, system: String, turns: List<Turn>): String {
         val url = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
         val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", system))
-        turns.forEachIndexed { i, m ->
-            if (image != null && i == turns.lastIndex && m.role == "user") {
-                val content = JSONArray()
-                    .put(JSONObject().put("type", "text").put("text", m.content))
-                    .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$image")))
-                msgs.put(JSONObject().put("role", "user").put("content", content))
-            } else {
-                msgs.put(JSONObject().put("role", m.role).put("content", m.content))
+        for (t in turns) {
+            if (t.images.isEmpty()) {
+                msgs.put(JSONObject().put("role", t.role).put("content", t.text))
+                continue
             }
+            val content = JSONArray().put(JSONObject().put("type", "text").put("text", t.text))
+            t.images.forEach { img ->
+                content.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$img")))
+            }
+            msgs.put(JSONObject().put("role", t.role).put("content", content))
         }
         // OpenAI's newer models only accept max_completion_tokens; most compatible APIs use max_tokens
         val official = base.contains("api.openai.com")
-        fun body(newParam: Boolean) = JSONObject().put("model", model).put("messages", msgs)
+        fun body(newParam: Boolean) = JSONObject().put("model", model).put("messages", msgs).put("stream", false)
             .put(if (newParam) "max_completion_tokens" else "max_tokens", if (newParam) 2000 else 800)
+        val bearer = key.ifEmpty { null }
         val json = try {
-            post(url, body(official), emptyMap(), key)
-        } catch (e: IllegalStateException) {
-            val m = e.message ?: ""
-            if (m.startsWith("HTTP 400") && (m.contains("max_tokens") || m.contains("max_completion_tokens"))) {
-                post(url, body(!official), emptyMap(), key)
+            post(url, body(official), emptyMap(), bearer)
+        } catch (e: ApiError) {
+            if (e.code == 400 && (e.detail.contains("max_tokens") || e.detail.contains("max_completion_tokens"))) {
+                post(url, body(!official), emptyMap(), bearer)
             } else throw e
         }
-        val choices = json.optJSONArray("choices") ?: throw IllegalStateException(errorText(json))
-        return choices.getJSONObject(0).getJSONObject("message").optString("content").trim()
-            .ifEmpty { throw IllegalStateException("她没有说话（空回复）") }
+        val choices = json.optJSONArray("choices")
+        if (choices == null || choices.length() == 0) throw ApiError(200, errorText(json))
+        val choice = choices.optJSONObject(0) ?: throw ApiError(200, errorText(json))
+        val message = choice.optJSONObject("message") ?: JSONObject()
+        val text = clean(contentText(message.opt("content")))
+        if (text.isNotEmpty()) return text
+        if (choice.optString("finish_reason") == "content_filter") throw IllegalStateException("回复被服务商的内容审核拦下了")
+        val thought = contentText(message.opt("reasoning_content")).ifBlank { contentText(message.opt("reasoning")) }
+        if (thought.isNotBlank()) throw IllegalStateException("她想了半天没说出口：推理把字数用完了，换个不带深度思考的模型试试")
+        throw IllegalStateException("她没有说话（空回复）")
     }
 
-    private fun post(url: String, body: JSONObject, headers: Map<String, String>, bearer: String?): JSONObject {
-        val conn = URL(url).openConnection() as HttpURLConnection
+    /** Message content as text: a string, or the text parts of a list (JSON null and missing become ""). */
+    private fun contentText(v: Any?): String = when (v) {
+        is String -> v
+        is JSONArray -> (0 until v.length()).mapNotNull { i ->
+            v.optJSONObject(i)?.takeIf { it.optString("type", "text") == "text" }?.optString("text")
+        }.joinToString("")
+        else -> ""
+    }
+
+    /** Some models put their reasoning into the reply between <think> tags; she only says the rest. */
+    internal fun clean(text: String) = text
+        .replace(Regex("<(think|thinking)>[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("^\\s*<(think|thinking)>[\\s\\S]*", RegexOption.IGNORE_CASE), "")
+        .trim()
+
+    private fun post(url: String, body: JSONObject, headers: Map<String, String>, bearer: String?, hops: Int = 0): JSONObject {
+        val here = URL(url)
+        val conn = here.openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"
+            conn.instanceFollowRedirects = false
             conn.connectTimeout = 20_000
             conn.readTimeout = 90_000
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Accept", "application/json")
             conn.setRequestProperty("User-Agent", "ClauNiang/1.0")
             if (bearer != null) conn.setRequestProperty("Authorization", "Bearer $bearer")
             headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            val json = try {
-                val t = text.trim()
-                if (t.startsWith("[")) org.json.JSONArray(t).getJSONObject(0) else JSONObject(t)
-            } catch (e: Exception) {
-                throw IllegalStateException("HTTP $code：${text.take(160)}")
+            if (code in 300..399 && code != 304) {
+                val to = conn.getHeaderField("Location")?.let { try { URL(here, it) } catch (e: Exception) { null } }
+                // follow only on the same host (e.g. http -> https), so the key never goes anywhere else
+                if (to != null && hops < 3 && to.host.equals(here.host, ignoreCase = true)) {
+                    return post(to.toString(), body, headers, bearer, hops + 1)
+                }
+                throw ApiError(code, "接口地址被转到了 ${to ?: "别的地方"}，可以直接填写那个地址")
             }
-            if (code !in 200..299) throw IllegalStateException("HTTP $code：${errorText(json)}")
-            return json
+            return readJson(conn, code)
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun readJson(conn: HttpURLConnection, code: Int): JSONObject {
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = (stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "").trim()
+        val json = try {
+            if (text.startsWith("[")) JSONArray(text).getJSONObject(0) else JSONObject(text)
+        } catch (e: Exception) {
+            throw ApiError(code, text.take(160).ifEmpty { "（没有内容）" }, notJson = true)
+        }
+        if (code !in 200..299) throw ApiError(code, errorText(json))
+        return json
     }
 
     private fun errorText(json: JSONObject): String {
@@ -454,7 +658,87 @@ object ChatClient {
         return when (err) {
             is JSONObject -> err.optString("message", err.toString())
             is String -> err
-            else -> json.toString().take(160)
+            else -> json.optString("message").ifBlank { json.toString().take(160) }
+        }
+    }
+
+    // ------------------------------------------------------------------ model list (custom endpoints)
+
+    class ModelList(val ids: List<String>, val fixedBase: String?)
+
+    /** Asks an endpoint which models it offers (GET …/models), trying /v1 as well. [done] runs on the main thread. */
+    fun listModels(format: String, rawBase: String, rawKey: String, done: (Result<ModelList>) -> Unit) {
+        val base = ChatConfig.normalizeBase(rawBase)
+        val key = ChatConfig.cleanKey(rawKey)
+        pool.execute {
+            val r = runCatching {
+                try {
+                    ModelList(modelsAt(format, base, key), null)
+                } catch (e: ApiError) {
+                    val alt = if (e.code == 404 || e.code == 405 || e.notJson) withV1(base) else null
+                    if (alt == null) throw e
+                    try { ModelList(modelsAt(format, alt, key), alt) } catch (e2: Exception) { throw e }
+                }
+            }
+            main.post { done(r) }
+        }
+    }
+
+    internal fun modelsAt(format: String, base: String, key: String): List<String> {
+        val conn = URL("$base/models").openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 30_000
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("User-Agent", "ClauNiang/1.0")
+            if (format == ChatConfig.FORMAT_ANTHROPIC) conn.setRequestProperty("anthropic-version", "2023-06-01")
+            if (key.isNotEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer $key")
+                if (format == ChatConfig.FORMAT_ANTHROPIC) conn.setRequestProperty("x-api-key", key)
+            }
+            val json = readJson(conn, conn.responseCode)
+            val arr = json.optJSONArray("data") ?: json.optJSONArray("models") ?: throw ApiError(200, errorText(json))
+            return (0 until arr.length()).mapNotNull { i ->
+                when (val v = arr.opt(i)) {
+                    is JSONObject -> v.optString("id").ifBlank { v.optString("name") }
+                    is String -> v
+                    else -> null
+                }
+            }.filter { it.isNotBlank() }.distinct().sorted()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    // ------------------------------------------------------------------ errors for people
+
+    /** A readable reason for a failed request; with [detail] the raw message follows on its own line. */
+    fun explain(e: Throwable, detail: Boolean = true): String {
+        val raw = e.message ?: e.javaClass.simpleName
+        val why = when (e) {
+            is java.net.UnknownHostException -> "找不到服务器：地址里的域名可能写错了，或者手机现在没联网"
+            is java.net.ConnectException, is java.net.NoRouteToHostException -> "连不上服务器：地址或端口不对，或者那边的服务没开"
+            is java.net.SocketTimeoutException -> "等了很久没有回应：网络不稳，或者服务器太慢"
+            is javax.net.ssl.SSLException -> "安全连接没建立起来（证书问题）：确认地址以 https 开头、证书有效；家里局域网的服务可以用 http://"
+            is java.net.MalformedURLException -> "接口地址的格式不对，应该像 https://example.com/v1"
+            is ApiError -> when {
+                e.code == 401 -> "Key 不对，或者已经失效"
+                e.code == 402 -> "账户余额不足"
+                e.code == 403 -> "没有权限：这个 Key 可能用不了这个模型，或者请求被服务商拦下了"
+                e.code == 429 -> "请求太频繁，或者额度用完了"
+                e.notJson && e.detail.startsWith("<") -> "收到的是一个网页，不是接口数据：地址可能少了 /v1，或者填成了网站首页"
+                e.code == 404 -> "接口地址或模型名不对"
+                e.code >= 500 -> "服务商那边出错了，可以稍后再试"
+                else -> null
+            }
+            is IllegalArgumentException ->
+                if (raw.contains("Unexpected char", ignoreCase = true)) "Key 或模型名里混进了全角字符或中文，重新复制一遍试试" else null
+            else -> null
+        }
+        return when {
+            why == null -> raw
+            detail -> "$why\n（$raw）"
+            else -> why
         }
     }
 }

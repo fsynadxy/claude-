@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.text.InputType
 import android.text.format.DateUtils
 import android.view.Gravity
@@ -20,11 +21,13 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 /** Bottom chat panel. Translucent, so the pet stays visible above it. */
@@ -45,6 +48,10 @@ class ChatActivity : Activity() {
     private var waitingSid: String? = null
     private val waiting get() = waitingSid != null
     private var pending: TextView? = null
+    /** A picture picked for the next message (stored name in ChatImages). */
+    private var pendingImage: String? = null
+    private lateinit var attachBar: LinearLayout
+    private lateinit var attachThumb: ImageView
 
     private val ink = Color.parseColor("#3B2620")
     private val muted = Color.parseColor("#7A665B")
@@ -94,6 +101,31 @@ class ChatActivity : Activity() {
         scroll = ScrollView(this).apply { addView(list); isFillViewport = true }
         panel.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
+        // picked picture, waiting to be sent
+        attachBar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(myBubble) }
+        }
+        attachThumb = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        attachBar.addView(attachThumb, LinearLayout.LayoutParams(dp(48), dp(48)))
+        attachBar.addView(TextView(this).apply {
+            text = "图片已选好，可以再说点什么，也可以直接发送"
+            textSize = 13f
+            setTextColor(muted)
+            setPadding(dp(10), 0, dp(6), 0)
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        attachBar.addView(TextView(this).apply {
+            text = "×"
+            textSize = 20f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+            contentDescription = "不发这张图片"
+            setOnClickListener { setPendingImage(null, deleteOld = true) }
+        }, LinearLayout.LayoutParams(dp(36), dp(36)))
+        panel.addView(attachBar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
         // input row
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         input = EditText(this).apply {
@@ -114,12 +146,19 @@ class ChatActivity : Activity() {
         }
         row.addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         row.addView(TextView(this).apply {
+            text = "🖼"
+            textSize = 19f
+            gravity = Gravity.CENTER
+            contentDescription = "发图片"
+            setOnClickListener { pickImage() }
+        }, LinearLayout.LayoutParams(dp(38), dp(40)).apply { leftMargin = dp(4) })
+        row.addView(TextView(this).apply {
             text = "🎤"
             textSize = 20f
             gravity = Gravity.CENTER
             contentDescription = "说话输入"
             setOnClickListener { startActivityForResult(Intent(this@ChatActivity, VoiceInputActivity::class.java), REQ_VOICE) }
-        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(4) })
+        }, LinearLayout.LayoutParams(dp(38), dp(40)))
         sendButton = Button(this).apply {
             text = "发送"
             isAllCaps = false
@@ -151,6 +190,39 @@ class ChatActivity : Activity() {
         }
         root.viewTreeObserver.addOnGlobalLayoutListener { applyBottom() }
         setContentView(root)
+
+        savedInstanceState?.getString(STATE_IMAGE)?.let { setPendingImage(it) }
+        // pictures of messages that fell out of long chats
+        val app = applicationContext
+        thread(name = "chat-images-cleanup") { try { ChatImages.cleanUp(app) } catch (_: Exception) { } }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingImage?.let { outState.putString(STATE_IMAGE, it) }
+    }
+
+    private fun pickImage() {
+        if (waiting) return
+        val picker = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES) else null
+        val chooser = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        for (i in listOfNotNull(picker, chooser)) {
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(i, REQ_IMAGE)
+                return
+            } catch (_: Exception) {
+            }
+        }
+        Toast.makeText(this, "这台手机上没有可以选图片的应用", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun setPendingImage(name: String?, deleteOld: Boolean = false) {
+        val old = pendingImage
+        if (deleteOld && old != null && old != name) ChatImages.delete(this, listOf(old))
+        pendingImage = name
+        attachBar.visibility = if (name == null) View.GONE else View.VISIBLE
+        attachThumb.setImageBitmap(name?.let { ChatImages.thumbnail(this, it, dp(96)) })
     }
 
     override fun onResume() {
@@ -168,6 +240,19 @@ class ChatActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_IMAGE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val app = applicationContext
+            thread(name = "chat-image") {
+                val r = runCatching { ChatImages.import(app, uri) }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    r.onSuccess { setPendingImage(it, deleteOld = true) }
+                        .onFailure { Toast.makeText(this, it.message ?: "这张图片读不了", Toast.LENGTH_SHORT).show() }
+                }
+            }
+            return
+        }
         if (requestCode == REQ_VOICE && resultCode == RESULT_OK) {
             val text = data?.getStringExtra(VoiceInputActivity.EXTRA_TEXT) ?: return
             val now = input.text.toString()
@@ -209,8 +294,13 @@ class ChatActivity : Activity() {
             when {
                 it.role == "user" && it.content.startsWith(ACTION_PREFIX) ->
                     addBubble("（你" + it.content.removePrefix(ACTION_PREFIX) + "）", mine = true, note = true)
+                it.role == "user" && (it.image != null || it.content.startsWith(IMAGE_PREFIX)) ->
+                    addPicture(it.image, it.content.removePrefix(IMAGE_PREFIX).trim())
                 it.role == "user" -> addBubble(it.content, mine = true)
-                else -> addBubble(Emotion.strip(it.content), mine = false).also { tv -> tv.text = ActionText.dim(tv.text, muted) }
+                else -> {
+                    addBubble(Emotion.strip(it.content), mine = false).also { tv -> tv.text = ActionText.dim(tv.text, muted) }
+                    it.note?.let { n -> addNote(n) }
+                }
             }
         }
         if (waitingSid == sessionId) pending = addBubble("……", mine = false, note = true)
@@ -239,38 +329,99 @@ class ChatActivity : Activity() {
         return tv
     }
 
+    /** The user's message with a picture: a thumbnail (tap for the full picture) and the words, if any. */
+    private fun addPicture(image: String?, text: String) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(myBubble) }
+        }
+        val bmp = image?.let { ChatImages.thumbnail(this, it, dp(360)) }
+        if (bmp != null) {
+            box.addView(ImageView(this).apply {
+                setImageBitmap(bmp)
+                adjustViewBounds = true
+                maxWidth = dp(180)
+                maxHeight = dp(220)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "你发的图片"
+                setOnClickListener { showPicture(image) }
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        } else {
+            box.addView(TextView(this).apply { this.text = "［图片］"; textSize = 14f; setTextColor(muted); setPadding(dp(6), dp(2), dp(6), dp(2)) })
+        }
+        if (text.isNotEmpty()) {
+            box.addView(TextView(this).apply {
+                this.text = text
+                textSize = 15f
+                setTextColor(ink)
+                setTextIsSelectable(true)
+                setLineSpacing(dp(2).toFloat(), 1f)
+                maxWidth = (resources.displayMetrics.widthPixels * 0.7f).roundToInt()
+                setPadding(dp(6), dp(6), dp(6), dp(2))
+            })
+        }
+        list.addView(box, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(6) })
+    }
+
+    private fun showPicture(image: String) {
+        val bmp = ChatImages.thumbnail(this, image, resources.displayMetrics.widthPixels) ?: return
+        AlertDialog.Builder(this)
+            .setView(ImageView(this).apply { setImageBitmap(bmp); adjustViewBounds = true; setPadding(dp(8), dp(8), dp(8), dp(8)) })
+            .setPositiveButton("关闭", null)
+            .show()
+    }
+
+    /** A small remark under her reply, e.g. that the model could not see the picture. */
+    private fun addNote(text: String) {
+        list.addView(TextView(this).apply {
+            this.text = text
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(dp(4), dp(2), dp(4), 0)
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.START })
+    }
+
     private fun scrollToEnd() = scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
 
     private fun onSend() {
         val text = input.text.toString().trim()
-        if (text.isEmpty() || waiting) return
+        val image = pendingImage
+        if ((text.isEmpty() && image == null) || waiting) return
         if (!ChatConfig.isReady(this)) {
             render()
             return
         }
         input.setText("")
         val cardNow = card
-        addBubble(text, mine = true)
+        if (image != null) {
+            setPendingImage(null)
+            addPicture(image, text)
+        } else {
+            addBubble(text, mine = true)
+        }
         sendButton.isEnabled = false
         pending = addBubble("……", mine = false, note = true)
         scrollToEnd()
         PetService.thinking()
 
         val app = applicationContext
-        val sid = ChatClient.ask(this, cardNow, text) { result ->
+        val content = if (image != null) IMAGE_PREFIX + text else text
+        val sid = ChatClient.ask(this, cardNow, content, imageFile = image) { result ->
             val sameView = !isDestroyed && card.id == cardNow.id && sessionId == waitingSid
             waitingSid = null
             result.onSuccess { reply ->
-                PetService.speak(reply)
+                PetService.speak(reply.text)
                 if (sameView) {
                     history = ChatStore.load(app, cardNow.id, sessionId)
-                    pending?.let { it.text = ActionText.dim(Emotion.strip(reply), muted); it.setTextColor(ink) }
+                    pending?.let { it.text = ActionText.dim(Emotion.strip(reply.text), muted); it.setTextColor(ink) }
                     pending = null
+                    if (reply.imageDropped) addNote(ChatClient.NOTE_NO_VISION)
                 }
             }.onFailure { e ->
                 PetService.speak("……好像没连上。")
                 if (sameView) {
-                    pending?.text = "没连上：${e.message ?: e.javaClass.simpleName}\n可以检查一下聊天设置里的地址、模型和 Key。"
+                    pending?.text = "没连上：${ChatClient.explain(e)}\n可以检查一下聊天设置里的地址、模型和 Key。"
                     pending = null
                 }
             }
@@ -396,5 +547,7 @@ class ChatActivity : Activity() {
 
     companion object {
         private const val REQ_VOICE = 21
+        private const val REQ_IMAGE = 22
+        private const val STATE_IMAGE = "pending_image"
     }
 }

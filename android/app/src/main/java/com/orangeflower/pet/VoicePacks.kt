@@ -173,6 +173,7 @@ object VoicePacks {
         File(c.filesDir, "voices/${pack.id}.tmp").deleteRecursively()
         pack.downloads.forEach { partFile(c, it).delete() }
         if (VoiceSettings.packId(c) == pack.id) VoiceSettings.setPack(c, BUILTIN)
+        if (pack.id == DefaultVoices.MELO) DefaultVoices.decline(c)   // deleted on purpose: don't fetch it again by itself
     }
 
     /** Whether an archive entry is kept, and under which name. */

@@ -4,6 +4,8 @@
     <cloud-backup>
         <exclude domain="file" path="tts/" />
         <exclude domain="file" path="voices/" />
+        <!-- photos sent in the chat stay on the phone (they still move with a direct device transfer) -->
+        <exclude domain="file" path="chat_images/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="tts/" />

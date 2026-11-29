@@ -166,6 +166,8 @@ class PetController(private val context: Context, private val wm: WindowManager)
     @SuppressLint("ClickableViewAccessibility")
     fun start(sizeFactor: Float) {
         Lines.book = sprites.skin.book
+        val app = context.applicationContext
+        Lines.blunt = { CardStore.active(app).id == CardStore.CLAUDETTE_ID }
         refreshScreen()
         applySize(sizeFactor)
         x = rnd(screenW * 0.2f, screenW * 0.6f)
@@ -726,8 +728,8 @@ class PetController(private val context: Context, private val wm: WindowManager)
         val card = CardStore.active(context)
         thinking()
         ChatClient.ask(context, card, text) { result ->
-            result.onSuccess { reply -> speak(reply) }.onFailure { e ->
-                speak("……好像没连上。" + (e.message?.let { "（${it.take(60)}）" } ?: ""))
+            result.onSuccess { reply -> speak(reply.text) }.onFailure { e ->
+                speak("……好像没连上。（${ChatClient.explain(e, detail = false).take(60)}）")
             }
         }
     }
@@ -891,10 +893,9 @@ class PetController(private val context: Context, private val wm: WindowManager)
         val card = CardStore.active(context)
         thinking()
         ChatClient.ask(context, card, "【识图】（给你看了一眼现在的屏幕）", image) { result ->
-            result.onSuccess { reply -> speak(reply) }.onFailure { e ->
-                val m = e.message ?: ""
-                speak(if (m.contains("image", true) || m.contains("vision", true) || m.contains("400"))
-                    "这个模型好像看不了图片，换一个支持识图的模型试试？" else "……好像没连上。（${m.take(60)}）")
+            // a model without vision gets the message without the picture and says so itself
+            result.onSuccess { reply -> speak(reply.text) }.onFailure { e ->
+                speak("……好像没连上。（${ChatClient.explain(e, detail = false).take(60)}）")
             }
         }
     }
@@ -944,7 +945,7 @@ class PetController(private val context: Context, private val wm: WindowManager)
         val card = CardStore.active(context)
         ChatClient.ask(context, card, ACTION_PREFIX + event) { result ->
             reactBusy = false
-            result.onSuccess { reply -> speak(reply) }.onFailure { say(Lines.pick(fallback), 2.6f) }
+            result.onSuccess { reply -> speak(reply.text) }.onFailure { say(Lines.pick(fallback), 2.6f) }
             queuedReaction?.let { (e, f) ->
                 queuedReaction = null
                 handler.postDelayed({ react(e, f) }, 2600)
