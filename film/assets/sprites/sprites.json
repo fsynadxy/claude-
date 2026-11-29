@@ -1,0 +1,164 @@
+{
+ "stand": {
+  "group": "stand",
+  "w": 995,
+  "h": 2498,
+  "crop": [
+   381,
+   12
+  ]
+ },
+ "stand_blink": {
+  "group": "stand",
+  "w": 995,
+  "h": 2498,
+  "crop": [
+   381,
+   12
+  ]
+ },
+ "stand_half": {
+  "group": "stand",
+  "w": 995,
+  "h": 2498,
+  "crop": [
+   381,
+   12
+  ]
+ },
+ "stand_content": {
+  "group": "stand",
+  "w": 995,
+  "h": 2498,
+  "crop": [
+   381,
+   12
+  ]
+ },
+ "stand_smile": {
+  "group": "stand",
+  "w": 995,
+  "h": 2498,
+  "crop": [
+   381,
+   12
+  ]
+ },
+ "sit_tea": {
+  "group": "sit",
+  "w": 1392,
+  "h": 2437,
+  "crop": [
+   163,
+   33
+  ]
+ },
+ "sit_tea_blink": {
+  "group": "sit",
+  "w": 1392,
+  "h": 2437,
+  "crop": [
+   163,
+   33
+  ]
+ },
+ "sit_tea_smile": {
+  "group": "sit",
+  "w": 1392,
+  "h": 2437,
+  "crop": [
+   163,
+   33
+  ]
+ },
+ "sit_look": {
+  "group": "sit",
+  "w": 1392,
+  "h": 2437,
+  "crop": [
+   163,
+   33
+  ]
+ },
+ "sit_read": {
+  "group": "sit",
+  "w": 1392,
+  "h": 2437,
+  "crop": [
+   163,
+   33
+  ]
+ },
+ "sit_sleep": {
+  "group": "sit",
+  "w": 1392,
+  "h": 2437,
+  "crop": [
+   163,
+   33
+  ]
+ },
+ "sit_wake": {
+  "group": "sit",
+  "w": 1392,
+  "h": 2437,
+  "crop": [
+   163,
+   33
+  ]
+ },
+ "chair": {
+  "group": "sit",
+  "w": 1392,
+  "h": 2437,
+  "crop": [
+   163,
+   33
+  ]
+ },
+ "water": {
+  "group": "water",
+  "w": 1199,
+  "h": 2462,
+  "crop": [
+   194,
+   9
+  ]
+ },
+ "water_smile": {
+  "group": "water",
+  "w": 1199,
+  "h": 2462,
+  "crop": [
+   194,
+   9
+  ]
+ },
+ "back": {
+  "group": "back",
+  "w": 976,
+  "h": 2458,
+  "crop": [
+   381,
+   11
+  ]
+ },
+ "back_turn": {
+  "group": "back_turn",
+  "w": 976,
+  "h": 2456,
+  "crop": [
+   381,
+   13
+  ]
+ },
+ "sit_wake_blink": {
+  "group": "sit",
+  "w": 1392,
+  "h": 2437,
+  "crop": [
+   163,
+   33
+  ]
+ }
+}
