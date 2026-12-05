@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/campus.gd" id="2_campus"]
+[ext_resource type="Script" path="res://scripts/day_night.gd" id="3_daynight"]
+[ext_resource type="Script" path="res://scripts/walker.gd" id="4_walker"]
+[ext_resource type="Script" path="res://scripts/camera_director.gd" id="5_director"]
+[ext_resource type="Script" path="res://scripts/effects.gd" id="6_effects"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="7_hud"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 30, 0)
+shadow_enabled = true
+
+[node name="Campus" type="Node3D" parent="."]
+script = ExtResource("2_campus")
+
+[node name="DayNight" type="Node" parent="."]
+script = ExtResource("3_daynight")
+
+[node name="Walker" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -166, 0.06, 0)
+script = ExtResource("4_walker")
+
+[node name="ModelSlot" type="Node3D" parent="Walker"]
+
+[node name="CameraDirector" type="Node3D" parent="."]
+script = ExtResource("5_director")
+
+[node name="Camera3D" type="Camera3D" parent="CameraDirector"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -166, 1.5, 8.6)
+current = true
+fov = 36.0
+
+[node name="Effects" type="Node3D" parent="."]
+script = ExtResource("6_effects")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("7_hud")
