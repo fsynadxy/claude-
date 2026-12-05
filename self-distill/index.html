@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自我蒸馏</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#home" aria-label="自我蒸馏 首页">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 9V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 15h10l2 3.6a1 1 0 0 1-.9 1.4H5.9a1 1 0 0 1-.9-1.4z" fill="currentColor" opacity=".9"/></svg>
+    <span>自我蒸馏</span>
+  </a>
+  <nav id="nav" class="nav">
+    <a href="#home">首页</a>
+    <a href="#collect">答题</a>
+    <a href="#data">语料</a>
+    <a href="#distill">蒸馏</a>
+    <a href="#chat">对话</a>
+    <a href="#test">盲测</a>
+    <a href="#settings">设置</a>
+  </nav>
+</header>
+
+<main>
+  <!-- 首页 -->
+  <section id="v-home" class="view">
+    <div class="hero band">
+      <div class="hero-text">
+        <h1>把你自己，蒸馏成一个会说话的分身</h1>
+        <p class="lead">回答问题、自由书写、导入聊天记录。攒够语料后交给你选的大模型，它会读完你写下的每一句话，学会你的语气、口头禅和脾气，然后用你的方式说话。</p>
+        <div class="hero-stats" id="heroStats"></div>
+        <div class="row">
+          <a class="btn on-dark" href="#collect" id="heroGo">开始答题</a>
+          <a class="btn ghost-dark" href="#settings">配置 API</a>
+        </div>
+      </div>
+      <div class="hero-pic" aria-hidden="true">
+        <svg viewBox="0 0 240 270" id="flask">
+          <defs>
+            <clipPath id="flaskClip"><path d="M100 30h40v62a78 78 0 1 1-40 0z"/></clipPath>
+            <linearGradient id="liq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a6e"/><stop offset="1" stop-color="#ff5a36"/></linearGradient>
+            <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".16"/></linearGradient>
+          </defs>
+          <ellipse cx="120" cy="258" rx="70" ry="8" fill="#000" opacity=".18"/>
+          <path d="M100 30h40v62a78 78 0 1 1-40 0z" fill="url(#glass)"/>
+          <g clip-path="url(#flaskClip)">
+            <rect id="liqRect" x="30" y="200" width="180" height="120" fill="url(#liq)"/>
+            <ellipse id="liqTop" cx="120" cy="200" rx="90" ry="6" fill="#ffb19f" opacity=".85"/>
+            <g class="bubbles" fill="#fff" opacity=".7">
+              <circle cx="96" cy="236" r="3"/><circle cx="132" cy="244" r="2.2"/><circle cx="150" cy="230" r="3.4"/><circle cx="112" cy="250" r="1.8"/>
+            </g>
+          </g>
+          <path d="M100 30h40v62a78 78 0 1 1-40 0z" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M94 30h52" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+          <path d="M72 150a52 52 0 0 1 22-34" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+          <path class="drop" d="M120 2c4 6 7 10 7 14a7 7 0 0 1-14 0c0-4 3-8 7-14z" fill="#ff7b5c"/>
+          <text id="flaskPct" x="120" y="196" text-anchor="middle" fill="#fff" font-size="26" font-weight="700"></text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="band">
+      <h2 class="sec">选一个档位</h2>
+      <div class="tiers" id="tiers"></div>
+    </div>
+
+    <div class="band soft">
+      <h2 class="sec">怎么用</h2>
+      <ol class="steps">
+        <li><b>答题</b><span>像平时打字那样回答：语气词、表情、错别字、敷衍的“嗯”，都比认真组织的句子更有用。</span></li>
+        <li><b>配置 API</b><span>支持 OpenAI、Claude、Gemini、DeepSeek、Kimi、智谱、通义、豆包、硅基流动、OpenRouter、Ollama 和任意 OpenAI 兼容接口。</span></li>
+        <li><b>蒸馏</b><span>模型读完全部回答，写出一份“人格说明书”。语料太多会自动分段分析再汇总。</span></li>
+        <li><b>对话和盲测</b><span>和你的分身聊天；或者让它和真实的你同题作答，看你自己能不能认出哪句是你写的。</span></li>
+      </ol>
+      <p class="note">隐私：所有回答只存在这台设备的浏览器里，只有在你点击蒸馏、对话、盲测或出题时，才会把需要的内容发给你自己选的模型服务商。API Key 默认只在本次打开期间有效，勾选“记住”才会存到本地。</p>
+    </div>
+  </section>
+
+  <!-- 答题 -->
+  <section id="v-collect" class="view">
+    <div class="band narrow">
+      <div class="progress-head">
+        <div>
+          <span class="pill" id="tierPill"></span>
+          <span class="muted" id="progText"></span>
+        </div>
+        <a href="#home" class="link">换档位</a>
+      </div>
+      <div class="tube" aria-hidden="true"><div class="tube-fill" id="progBar"></div></div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-pane="qa" role="tab">答题</button>
+        <button class="tab" data-pane="free" role="tab">自由书写</button>
+        <button class="tab" data-pane="import" role="tab">导入聊天记录</button>
+      </div>
+
+      <div class="pane" id="pane-qa"><div id="qCard"></div></div>
+
+      <div class="pane hidden" id="pane-free">
+        <div class="card">
+          <p class="muted">不限题目，写什么都行。日记、朋友圈、碎碎念、跟人吵架时会说的话……篇幅越长、越随意越好。</p>
+          <div class="row wrap">
+            <span class="prompt-sug" id="freeSug"></span>
+            <button class="btn small ghost" id="freeShuffle" type="button">换一个灵感</button>
+          </div>
+          <label class="lbl" for="freeTitle">标题（可不填）</label>
+          <input id="freeTitle" class="inp" placeholder="比如：周三的碎碎念">
+          <label class="lbl" for="freeText">正文</label>
+          <textarea id="freeText" class="inp big" rows="10" placeholder="想到哪写到哪"></textarea>
+          <div class="row end"><span class="muted" id="freeCount"></span><button class="btn" id="freeSave" type="button">保存这一篇</button></div>
+        </div>
+      </div>
+
+      <div class="pane hidden" id="pane-import">
+        <div class="card">
+          <p class="muted">粘贴你和别人的聊天记录（微信、QQ 导出的文本都行），填上你在记录里的名字。系统会把“对方说的话 → 你的回复”配成一对，这是模仿语气最好的材料。也可以选择“整段都是我写的”，导入你写过的文章、朋友圈、日记。</p>
+          <div class="row wrap">
+            <label class="radio"><input type="radio" name="impMode" value="chat" checked> 聊天记录</label>
+            <label class="radio"><input type="radio" name="impMode" value="mine"> 整段都是我写的</label>
+          </div>
+          <div id="impNameRow">
+            <label class="lbl" for="impName">我在聊天记录里的名字</label>
+            <input id="impName" class="inp" placeholder="和记录里显示的完全一致，比如：小明">
+          </div>
+          <label class="lbl" for="impText">粘贴内容</label>
+          <textarea id="impText" class="inp big" rows="10" placeholder="支持这几种格式：&#10;小明: 晚上吃啥&#10;阿花：火锅！&#10;&#10;或者：&#10;小明 2024-05-01 20:13:22&#10;晚上吃啥"></textarea>
+          <div class="row wrap">
+            <label class="btn small ghost file">选择 .txt 文件<input type="file" id="impFile" accept=".txt,.csv,.md,text/plain" hidden></label>
+            <button class="btn" id="impParse" type="button">解析预览</button>
+          </div>
+          <div id="impPreview"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 语料 -->
+  <section id="v-data" class="view">
+    <div class="band">
+      <h2 class="sec">你的语言指纹</h2>
+      <p class="muted">在本地统计，不需要 API。蒸馏时这些数字也会一起交给模型，让它模仿得更准。</p>
+      <div id="finger"></div>
+    </div>
+    <div class="band soft">
+      <div class="row wrap between">
+        <h2 class="sec">全部语料 <span class="muted" id="dataCount"></span></h2>
+        <div class="row wrap">
+          <button class="btn small ghost" id="exportJson" type="button">导出备份 JSON</button>
+          <label class="btn small ghost file">导入备份<input type="file" id="importJson" accept=".json,application/json" hidden></label>
+          <button class="btn small ghost" id="restoreSkipped" type="button">恢复跳过的题</button>
+          <button class="btn small danger" id="clearAll" type="button">清空全部</button>
+        </div>
+      </div>
+      <div class="row wrap filters">
+        <input id="dataSearch" class="inp" placeholder="搜索问题或回答">
+        <select id="dataCat" class="inp"></select>
+      </div>
+      <div id="dataList" class="list"></div>
+      <div class="row center"><button class="btn ghost hidden" id="dataMore" type="button">加载更多</button></div>
+    </div>
+  </section>
+
+  <!-- 蒸馏 -->
+  <section id="v-distill" class="view">
+    <div class="band narrow">
+      <h2 class="sec">蒸馏：生成人格说明书</h2>
+      <div class="card">
+        <label class="lbl" for="myName">分身叫什么（你的名字或昵称）</label>
+        <input id="myName" class="inp" placeholder="比如：阿洋">
+        <div id="distillInfo" class="info"></div>
+        <div class="row wrap">
+          <button class="btn" id="distillGo" type="button">开始蒸馏</button>
+          <button class="btn ghost hidden" id="distillStop" type="button">停止</button>
+        </div>
+        <pre id="distillLog" class="log hidden"></pre>
+      </div>
+
+      <div class="card">
+        <div class="row wrap between">
+          <h3>人格说明书</h3>
+          <span class="muted" id="personaMeta"></span>
+        </div>
+        <p class="muted">可以直接修改，改完点保存。对话和盲测都会用这份说明书，再配上和话题相关的原话样本。</p>
+        <textarea id="persona" class="inp mono" rows="18" placeholder="蒸馏完成后会出现在这里"></textarea>
+        <div class="row wrap">
+          <button class="btn" id="personaSave" type="button">保存修改</button>
+          <button class="btn ghost" id="personaCopy" type="button">复制</button>
+          <button class="btn ghost" id="dlPersona" type="button">下载说明书 .md</button>
+          <button class="btn ghost" id="dlPrompt" type="button">导出分身提示词</button>
+          <button class="btn ghost" id="dlJsonl" type="button">导出微调数据 .jsonl</button>
+        </div>
+        <p class="note">“分身提示词”= 说明书 + 80 条原话样本，可以直接粘贴到任何聊天机器人的系统提示 / 自定义指令里。“微调数据”是 OpenAI 格式的对话样本，想真正训练一个模型时用。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 对话 -->
+  <section id="v-chat" class="view">
+    <div class="band narrow chat-wrap">
+      <div class="chat-head">
+        <div class="who"><span class="avatar" id="twinAvatar">我</span><div><b id="twinName">我的分身</b><div class="muted small" id="twinSub"></div></div></div>
+        <div class="row wrap">
+          <label class="muted small" for="relSel">你是TA的</label>
+          <select id="relSel" class="inp small"></select>
+          <input id="relCustom" class="inp small hidden" placeholder="比如：大学室友">
+          <button class="btn small ghost" id="chatClear" type="button">清空</button>
+        </div>
+      </div>
+      <div class="chat" id="chatBox"></div>
+      <div class="composer">
+        <textarea id="chatIn" class="inp" rows="2" placeholder="说点什么……（Enter 发送，Shift+Enter 换行）"></textarea>
+        <button class="btn" id="chatSend" type="button">发送</button>
+        <button class="btn ghost hidden" id="chatStop" type="button">停止</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 盲测 -->
+  <section id="v-test" class="view">
+    <div class="band narrow">
+      <h2 class="sec">盲测：哪句是你写的？</h2>
+      <p class="muted">随机抽一道你答过的题，让分身在没看过答案的情况下也答一遍。两个回答打乱顺序摆在一起，猜猜哪个才是真的你。认错了，说明分身蒸馏得够像。</p>
+      <div class="scores" id="testScore"></div>
+      <div id="testCard"></div>
+      <div class="row"><button class="btn" id="testGo" type="button">来一轮</button><button class="btn small ghost" id="testReset" type="button">重置战绩</button></div>
+    </div>
+  </section>
+
+  <!-- 设置 -->
+  <section id="v-settings" class="view">
+    <div class="band narrow">
+      <h2 class="sec">接入模型</h2>
+      <div class="card">
+        <label class="lbl" for="sProv">服务商</label>
+        <select id="sProv" class="inp"></select>
+        <p class="muted small" id="sHint"></p>
+
+        <label class="lbl" for="sBase">接口地址</label>
+        <input id="sBase" class="inp" spellcheck="false" placeholder="https://...">
+
+        <label class="lbl" for="sKey">API Key</label>
+        <div class="row">
+          <input id="sKey" class="inp" type="password" spellcheck="false" autocomplete="off" placeholder="sk-...">
+          <button class="btn small ghost" id="sKeyShow" type="button">显示</button>
+        </div>
+        <label class="check"><input type="checkbox" id="sRemember"> 记住 Key（保存在本机浏览器里；公用电脑别勾）</label>
+
+        <label class="lbl" for="sModel">模型</label>
+        <div class="row">
+          <input id="sModel" class="inp" list="modelList" spellcheck="false" placeholder="模型名">
+          <datalist id="modelList"></datalist>
+          <button class="btn small ghost" id="sFetch" type="button">拉取模型列表</button>
+        </div>
+
+        <label class="check"><input type="checkbox" id="sProxy"> 通过本地代理转发（解决浏览器跨域 CORS 拦截）</label>
+        <div id="proxyRow" class="hidden">
+          <label class="lbl" for="sProxyUrl">代理地址</label>
+          <input id="sProxyUrl" class="inp" spellcheck="false" placeholder="/proxy">
+          <p class="muted small">在项目目录运行 <code>node server.js</code>，然后用浏览器打开 <code>http://localhost:8787</code>。代理只监听本机，只转发你的请求。</p>
+        </div>
+
+        <div class="row wrap">
+          <button class="btn" id="sTest" type="button">测试连接</button>
+          <span id="sTestOut" class="muted"></span>
+        </div>
+      </div>
+
+      <details class="card">
+        <summary>高级设置</summary>
+        <label class="lbl" for="sTemp">对话温度 <span id="sTempV"></span></label>
+        <input id="sTemp" type="range" min="0" max="1.5" step="0.05">
+        <p class="muted small">越高越随性。Claude 新模型和 OpenAI 官方推理模型不接受这个参数，会自动忽略。</p>
+        <label class="lbl" for="sMaxOut">最大输出 tokens（OpenAI 兼容接口）</label>
+        <input id="sMaxOut" class="inp" type="number" min="512" step="512">
+        <label class="lbl" for="sChunk">单次分析最多多少字（超出会分段）</label>
+        <input id="sChunk" class="inp" type="number" min="8000" step="5000">
+        <p class="muted small">上下文窗口小的模型（如 32K）请调到 15000 左右。</p>
+        <label class="lbl" for="sK">每次对话附带的原话样本条数</label>
+        <input id="sK" class="inp" type="number" min="5" max="200" step="5">
+      </details>
+    </div>
+  </section>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/questions.js"></script>
+<script src="js/store.js"></script>
+<script src="js/providers.js"></script>
+<script src="js/distill.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
