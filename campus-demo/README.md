@@ -11,6 +11,7 @@
 | ![清晨樱花大道](docs/screenshots/02_avenue_dawn.jpg) | ![夜晚](docs/screenshots/03_night.jpg) |
 | ![体育馆](docs/screenshots/04_gym_noon.jpg) | ![校门外](docs/screenshots/05_gate_morning.jpg) |
 | ![天台](docs/screenshots/06_rooftop.jpg) | ![俯瞰](docs/screenshots/07_aerial.jpg) |
+| ![阳台特写（Blender 精细模型）](docs/screenshots/11_balcony_closeup.jpg) | ![西侧疏散楼梯](docs/screenshots/12_fire_escape.jpg) |
 
 ## 快速开始
 
