@@ -240,6 +240,8 @@ input[type=range] { width: 100%; accent-color: var(--brand); }
 @keyframes dot { 30% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: 0.7; } }
 
+.note.tip { background: var(--accent-soft); border-radius: 12px; padding: 10px 14px; margin: 12px 0 0; font-size: 14px; }
+
 /* 盲测 */
 .scores { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
 .scores .tile { flex: 1 1 140px; }
