@@ -21,7 +21,18 @@
     toastTimer = setTimeout(() => t.classList.remove('show'), ms);
   }
 
-  function download(name, text, type = 'text/plain') {
+  async function download(name, text, type = 'text/plain') {
+    if (IN_CLAUDE) {
+      const dl = await Cap('downloads');
+      if (!dl) { toast('这里不能下载文件，可以用「复制」按钮'); return; }
+      try {
+        await dl.save({ filename: name, data: text });
+      } catch (e) {
+        if (e?.code === 'host_unavailable') toast('这个 App 里不能保存文件，请用浏览器打开 claude.ai 再导出', 6000);
+        else if (e?.code !== 'declined') toast('导出失败：' + (e?.message || e?.code || e));
+      }
+      return;
+    }
     const url = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
@@ -30,6 +41,19 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  function ask(msg, yes = '确定') {
+    return new Promise((resolve) => {
+      const m = $('#modal');
+      $('#modalMsg').textContent = msg;
+      $('#modalYes').textContent = yes;
+      m.classList.remove('hidden');
+      const done = (v) => { m.classList.add('hidden'); $('#modalYes').onclick = null; $('#modalNo').onclick = null; resolve(v); };
+      $('#modalYes').onclick = () => done(true);
+      $('#modalNo').onclick = () => done(false);
+      $('#modalNo').focus();
+    });
   }
 
   async function copy(text) {
@@ -74,7 +98,7 @@
       if (!S.settings.remember) { keys[p] = v.key || ''; copyS.settings.per[p].key = ''; }
     }
     try { sessionStorage.setItem('sd-keys', JSON.stringify(S.settings.remember ? {} : keys)); } catch { /* ignore */ }
-    try { await Store.set('state', copyS); } catch (e) { toast('保存失败：' + e.message); }
+    try { await Store.set('state', copyS); } catch (e) { toast('保存失败：' + (e?.message || e), 6000); }
   }
 
   async function load() {
@@ -92,6 +116,8 @@
         if (!S.settings.per[p].key) S.settings.per[p].key = k;
       }
     } catch { /* ignore */ }
+    if (IN_CLAUDE) S.settings.provider = 'claudeai';
+    else if (S.settings.provider === 'claudeai') S.settings.provider = 'deepseek';
     ensureOrder2();
   }
 
@@ -113,12 +139,13 @@
   function perOf(p) { return (S.settings.per[p] = S.settings.per[p] || {}); }
   function apiReady() {
     const c = cfg();
+    if (c.provider === 'claudeai') return IN_CLAUDE;
     return !!(c.model && c.base && (c.key || PROVIDERS[c.provider].noKey || c.provider === 'custom'));
   }
   function needApi() {
     if (apiReady()) return false;
-    toast('先在「设置」里填好 API Key 和模型');
-    setTimeout(() => { location.hash = '#settings'; }, 600);
+    toast(IN_CLAUDE ? '先在「设置」里选择模型' : '先在「设置」里填好 API Key 和模型');
+    setTimeout(() => { location.hash = '#setup'; }, 600);
     return true;
   }
 
@@ -182,6 +209,10 @@
       [S.persona ? '已生成' : '未生成', '人格说明书'],
     ].map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
     $('#heroGo').textContent = qa ? '继续答题' : '开始答题';
+    $('#storeNote').textContent = Store.mode() === 'cloud'
+      ? '你的数据保存在自己的 claude.ai 账号里（只有你能看到），换手机或电脑打开这个页面都还在。模型用的是你自己的 Claude，不需要 API Key。'
+      : '你的数据保存在这台设备的浏览器里。手机浏览器长期不打开可能会清掉数据，建议把页面添加到主屏幕，并定期在「语料」页导出备份。';
+    $('#apiBtn').textContent = IN_CLAUDE ? '选择模型' : '配置 API';
 
     const p = progress();
     const ratio = Number.isFinite(p.t) ? Math.min(1, p.n / p.t) : Math.min(1, p.n / 1000);
@@ -351,7 +382,7 @@
         <div class="big">${qaCount()}</div><p class="muted">道题已回答</p>
         <p>${genErr ? '出题失败：' + esc(genErr) : '内置题库都答完（或跳过）了。配置好 API 后，模型会读你的回答，然后接着追问新问题。'}</p>
         <div class="row wrap center">
-          ${genErr ? '<button class="btn" data-act="gen" type="button">重试</button>' : '<a class="btn" href="#settings">去配置 API</a>'}
+          ${genErr ? '<button class="btn" data-act="gen" type="button">重试</button>' : '<a class="btn" href="#setup">去配置 API</a>'}
           <button class="btn ghost" data-act="free" type="button">去自由书写</button>
           ${S.skipped.length ? '<button class="btn ghost" data-act="unskip" type="button">把跳过的题找回来</button>' : ''}
         </div></div>`;
@@ -551,7 +582,7 @@
     $('#dataSearch').addEventListener('input', () => { dataPage = 1; renderList(); });
     $('#dataCat').addEventListener('change', () => { dataPage = 1; renderList(); });
     $('#dataMore').onclick = () => { dataPage++; renderList(); };
-    $('#dataList').addEventListener('click', (e) => {
+    $('#dataList').addEventListener('click', async (e) => {
       const b = e.target.closest('[data-op]');
       if (!b) return;
       const el = b.closest('.item');
@@ -559,7 +590,7 @@
       if (!a) return;
       const op = b.dataset.op;
       if (op === 'del') {
-        if (!confirm('删除这条语料？')) return;
+        if (!(await ask('删除这条语料？', '删除'))) return;
         S.answers = S.answers.filter((x) => x !== a);
         save(); renderData();
       } else if (op === 'edit') {
@@ -604,8 +635,8 @@
       }
     });
     $('#restoreSkipped').onclick = () => { const n = S.skipped.length; S.skipped = []; save(); toast(n ? `恢复了 ${n} 道跳过的题` : '没有跳过的题'); };
-    $('#clearAll').onclick = () => {
-      if (!confirm('清空全部回答、说明书、对话和盲测记录？此操作不可撤销，建议先导出备份。')) return;
+    $('#clearAll').onclick = async () => {
+      if (!(await ask('清空全部回答、说明书、对话和盲测记录？此操作不可撤销，建议先导出备份。', '全部清空'))) return;
       const keepSettings = S.settings;
       S = fresh();
       S.settings = keepSettings;
@@ -626,15 +657,20 @@
     const imp = S.answers.filter((a) => a.cat === 'import').length;
     const c = cfg();
     const corpus = Distill.corpusText(S.answers, S.name || '我').length;
-    const chunkChars = Math.max(8000, Number(S.settings.chunkChars) || 60000);
+    const chunkChars = effChunk();
     const parts = Math.max(1, Math.ceil(corpus / chunkChars));
     const warn = !S.answers.length ? '<br><b>还没有语料。</b>先去答题吧。'
       : S.answers.length < 30 ? '<br>语料还很少，说明书会比较粗略。建议至少答完一档（50 题）。' : '';
     $('#distillInfo').innerHTML = `共 <b>${S.answers.length}</b> 条语料（问答 ${qa}，自由书写 ${free}，导入 ${imp}），整理后约 <b>${corpus.toLocaleString()}</b> 字，
       ${parts > 1 ? `将分 <b>${parts}</b> 段分析再汇总（共调用 ${parts + 1} 次）` : '一次调用完成'}。<br>
-      模型：${apiReady() ? esc(PROVIDERS[c.provider].name + ' · ' + c.model) : '<a href="#settings">还没配置</a>'}${warn}`;
+      模型：${apiReady() ? esc(PROVIDERS[c.provider].name + ' · ' + c.model) : '<a href="#setup">还没配置</a>'}${warn}`;
     $('#persona').value = S.persona;
     renderPersonaMeta();
+  }
+
+  function effChunk() {
+    const n = Math.max(8000, Number(S.settings.chunkChars) || 60000);
+    return cfg().provider === 'claudeai' ? Math.min(n, 50000) : n;
   }
 
   function renderPersonaMeta() {
@@ -660,7 +696,7 @@
     log(`使用 ${PROVIDERS[c.provider].name} · ${c.model}`);
     try {
       const text = await Distill.buildPersona(S.answers, {
-        name: S.name, settings: c, chunkChars: S.settings.chunkChars, log, signal: distillCtl.signal,
+        name: S.name, settings: c, chunkChars: effChunk(), log, signal: distillCtl.signal,
         onDelta: (d, full) => { ta.value = full; ta.scrollTop = ta.scrollHeight; },
       });
       if (!text.trim()) throw new Error('模型返回了空内容');
@@ -704,7 +740,7 @@
     };
     $('#dlJsonl').onclick = () => {
       if (!S.answers.length) return toast('还没有语料');
-      download(`${nm()}-微调数据.jsonl`, Distill.exportJSONL(nm(), S.answers), 'application/jsonl');
+      download(IN_CLAUDE ? `${nm()}-微调数据-jsonl.txt` : `${nm()}-微调数据.jsonl`, Distill.exportJSONL(nm(), S.answers), 'application/jsonl');
     };
   }
 
@@ -816,7 +852,7 @@
     });
     $('#relSel').addEventListener('change', (e) => { S.relation = e.target.value; $('#relCustom').classList.toggle('hidden', S.relation !== '自定义'); save(); });
     $('#relCustom').addEventListener('input', (e) => { S.customRelation = e.target.value; save(); });
-    $('#chatClear').onclick = () => { if (!S.chat.length || confirm('清空聊天记录？')) { S.chat = []; save(); renderMessages(); } };
+    $('#chatClear').onclick = async () => { if (!S.chat.length || (await ask('清空聊天记录？', '清空'))) { S.chat = []; save(); renderMessages(); } };
   }
 
   /* ---------- 盲测 ---------- */
@@ -893,10 +929,18 @@
   /* ---------- 设置 ---------- */
   function renderSettings() {
     const sel = $('#sProv');
-    if (!sel.options.length) sel.innerHTML = Object.entries(PROVIDERS).map(([id, p]) => `<option value="${id}">${esc(p.name)}</option>`).join('');
+    if (!sel.options.length) {
+      sel.innerHTML = Object.entries(PROVIDERS)
+        .filter(([id]) => (IN_CLAUDE ? id === 'claudeai' : id !== 'claudeai'))
+        .map(([id, p]) => `<option value="${id}">${esc(p.name)}</option>`).join('');
+    }
     const c = cfg();
     const p = PROVIDERS[c.provider];
+    const builtin = c.provider === 'claudeai';
     sel.value = c.provider;
+    for (const id of ['#rowBase', '#rowKey', '#rowProxy', '#sFetch']) $(id).classList.toggle('hidden', builtin);
+    $('#claudeNote').classList.toggle('hidden', !IN_CLAUDE);
+    $('#sModelLbl').textContent = builtin ? '模型档位' : '模型';
     $('#sHint').textContent = p.hint || (p.kind === 'anthropic' ? 'Claude 原生接口。网页直连已开启浏览器访问头；新模型会自动设置思考力度（effort）。'
       : p.kind === 'gemini' ? 'Gemini 原生接口，Key 在 Google AI Studio 创建。' : 'OpenAI 兼容接口。');
     $('#sBase').value = c.base;
@@ -977,7 +1021,7 @@
   }
 
   /* ---------- 路由 ---------- */
-  const RENDER = { home: renderHome, collect: renderCollect, data: renderData, distill: renderDistill, chat: renderChat, test: renderTest, settings: renderSettings };
+  const RENDER = { home: renderHome, collect: renderCollect, data: renderData, distill: renderDistill, chat: renderChat, test: renderTest, setup: renderSettings };
 
   function route() {
     const v = (location.hash || '#home').slice(1);

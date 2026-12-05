@@ -3,6 +3,8 @@
  * 模型名只是建议值，可以手填，也可以点「拉取模型列表」从服务商实时获取。
  */
 const PROVIDERS = {
+  claudeai:    { name: 'Claude（claude.ai 内置，免 Key）', kind: 'claudeai', base: 'claude.ai', models: ['default', 'quick', 'complex'], noKey: true, builtin: true,
+                 hint: '直接用你自己的 claude.ai 账号，不需要 API Key，消耗的是你 Claude 套餐的用量。模型档位：default 均衡（会先想几秒再回），quick 最快，complex 最强最慢。第一次使用时会弹窗请你允许。' },
   openai:      { name: 'OpenAI', kind: 'openai', official: true, base: 'https://api.openai.com/v1', models: ['gpt-5', 'gpt-5-mini', 'gpt-4.1'] },
   anthropic:   { name: 'Anthropic Claude', kind: 'anthropic', base: 'https://api.anthropic.com', models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'] },
   gemini:      { name: 'Google Gemini', kind: 'gemini', base: 'https://generativelanguage.googleapis.com/v1beta', models: ['gemini-2.5-pro', 'gemini-2.5-flash'] },
@@ -199,6 +201,39 @@ const LLM = (() => {
     throw new LLMError('请求多次失败');
   }
 
+  /* ---------- claude.ai 内置（只在 claude.ai 里打开时可用） ---------- */
+  const SAMPLE_ERR = {
+    not_granted: '你没有允许这个页面使用 Claude。刷新页面后再点一次，在弹窗里选允许。',
+    sampling_disabled: '你的账号或组织没有开放这个功能。',
+    not_declared: '页面没有声明使用 Claude 的权限。',
+    rate_limited: '用得太快了，或者 Claude 套餐的用量到上限了，稍等一会儿再试。',
+    session_expired: '登录过期了，请重新登录 claude.ai。',
+    prompt_too_large: '一次发送的内容太长了。去「设置 → 高级设置」把“单次分析最多多少字”调小（比如 30000）。',
+    refused: 'Claude 拒绝了这次请求，换个说法试试。',
+    empty_completion: 'Claude 没有返回内容，再试一次。',
+    upstream_error: '连接 Claude 时出错了，再试一次。',
+  };
+  async function claudeaiChat(s, o) {
+    const sample = await Cap('sample');
+    if (!sample) throw new LLMError('只有在 claude.ai 或 Claude App 里打开本页时，才能使用内置 Claude。');
+    const turns = normTurns(o.messages);
+    const input = o.system ? [{ role: 'user', content: o.system }, ...turns] : turns;
+    const tier = o.size === 'long' ? 'complex' : (['default', 'quick', 'complex'].includes(s.model) ? s.model : 'default');
+    try {
+      const r = await sample(input, {
+        modelTier: tier,
+        cache: false,
+        signal: o.signal,
+        onText: ({ text, delta }) => o.onDelta?.(delta, text),
+      });
+      return r.text;
+    } catch (e) {
+      if (e && e.code === 'cancelled') { const err = new Error('已停止'); err.name = 'AbortError'; throw err; }
+      const msg = (e && SAMPLE_ERR[e.code]) || `调用 Claude 出错（${e?.code || e?.message || e}）`;
+      throw new LLMError(msg);
+    }
+  }
+
   /* ---------- Google Gemini ---------- */
   async function geminiChat(s, o) {
     const model = (s.model || '').replace(/^models\//, '');
@@ -235,6 +270,7 @@ const LLM = (() => {
    * o = { system, messages:[{role:'user'|'assistant', content}], size:'short'|'long', temperature, effort, onDelta(delta, full), signal }
    */
   async function chat(s, o) {
+    if (prov(s).kind === 'claudeai') return claudeaiChat(s, o);
     if (!s.model) throw new LLMError('还没有填写模型名称（设置 → 模型）');
     if (!s.key && !prov(s).noKey && s.provider !== 'custom') throw new LLMError('还没有填写 API Key（设置 → API Key）');
     if (!baseOf(s)) throw new LLMError('还没有填写接口地址（设置 → 接口地址）');
@@ -246,6 +282,7 @@ const LLM = (() => {
 
   async function listModels(s) {
     const kind = prov(s).kind;
+    if (kind === 'claudeai') return PROVIDERS.claudeai.models.slice();
     let resp;
     if (kind === 'anthropic') {
       resp = await send(s, baseOf(s) + '/v1/models?limit=100', {

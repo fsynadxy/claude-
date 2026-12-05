@@ -19,7 +19,7 @@
     <a href="#distill">蒸馏</a>
     <a href="#chat">对话</a>
     <a href="#test">盲测</a>
-    <a href="#settings">设置</a>
+    <a href="#setup">设置</a>
   </nav>
 </header>
 
@@ -33,7 +33,7 @@
         <div class="hero-stats" id="heroStats"></div>
         <div class="row">
           <a class="btn on-dark" href="#collect" id="heroGo">开始答题</a>
-          <a class="btn ghost-dark" href="#settings">配置 API</a>
+          <a class="btn ghost-dark" href="#setup" id="apiBtn">配置 API</a>
         </div>
       </div>
       <div class="hero-pic" aria-hidden="true">
@@ -74,7 +74,8 @@
         <li><b>蒸馏</b><span>模型读完全部回答，写出一份“人格说明书”。语料太多会自动分段分析再汇总。</span></li>
         <li><b>对话和盲测</b><span>和你的分身聊天；或者让它和真实的你同题作答，看你自己能不能认出哪句是你写的。</span></li>
       </ol>
-      <p class="note">隐私：所有回答只存在这台设备的浏览器里，只有在你点击蒸馏、对话、盲测或出题时，才会把需要的内容发给你自己选的模型服务商。API Key 默认只在本次打开期间有效，勾选“记住”才会存到本地。</p>
+      <p class="note" id="storeNote"></p>
+      <p class="note">只有在你点击蒸馏、对话、盲测或模型出题时，才会把需要的内容发给你选的模型。API Key 默认只在当前标签页有效，勾选“记住”才会存到本机。</p>
     </div>
   </section>
 
@@ -229,36 +230,43 @@
   </section>
 
   <!-- 设置 -->
-  <section id="v-settings" class="view">
+  <section id="v-setup" class="view">
     <div class="band narrow">
       <h2 class="sec">接入模型</h2>
       <div class="card">
         <label class="lbl" for="sProv">服务商</label>
         <select id="sProv" class="inp"></select>
         <p class="muted small" id="sHint"></p>
+        <p class="muted small hidden" id="claudeNote">在 claude.ai / Claude App 里打开时只能用内置 Claude（这里的页面不允许连接外部网站）。想用 DeepSeek、Kimi、OpenAI 等自己的 API Key，请用网页版打开本项目。</p>
 
+        <div id="rowBase">
         <label class="lbl" for="sBase">接口地址</label>
         <input id="sBase" class="inp" spellcheck="false" placeholder="https://...">
+        </div>
 
+        <div id="rowKey">
         <label class="lbl" for="sKey">API Key</label>
         <div class="row">
           <input id="sKey" class="inp" type="password" spellcheck="false" autocomplete="off" placeholder="sk-...">
           <button class="btn small ghost" id="sKeyShow" type="button">显示</button>
         </div>
         <label class="check"><input type="checkbox" id="sRemember"> 记住 Key（保存在本机浏览器里；公用电脑别勾）</label>
+        </div>
 
-        <label class="lbl" for="sModel">模型</label>
+        <label class="lbl" for="sModel" id="sModelLbl">模型</label>
         <div class="row">
           <input id="sModel" class="inp" list="modelList" spellcheck="false" placeholder="模型名">
           <datalist id="modelList"></datalist>
           <button class="btn small ghost" id="sFetch" type="button">拉取模型列表</button>
         </div>
 
+        <div id="rowProxy">
         <label class="check"><input type="checkbox" id="sProxy"> 通过本地代理转发（解决浏览器跨域 CORS 拦截）</label>
         <div id="proxyRow" class="hidden">
           <label class="lbl" for="sProxyUrl">代理地址</label>
           <input id="sProxyUrl" class="inp" spellcheck="false" placeholder="/proxy">
           <p class="muted small">在项目目录运行 <code>node server.js</code>，然后用浏览器打开 <code>http://localhost:8787</code>。代理只监听本机，只转发你的请求。</p>
+        </div>
         </div>
 
         <div class="row wrap">
@@ -284,8 +292,15 @@
   </section>
 </main>
 
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalMsg">
+  <div class="modal-box">
+    <p id="modalMsg"></p>
+    <div class="row end"><button class="btn ghost" id="modalNo" type="button">取消</button><button class="btn danger-fill" id="modalYes" type="button">确定</button></div>
+  </div>
+</div>
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="js/runtime.js"></script>
 <script src="js/questions.js"></script>
 <script src="js/store.js"></script>
 <script src="js/providers.js"></script>

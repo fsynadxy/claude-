@@ -17,7 +17,7 @@
 
 不需要安装任何依赖。
 
-**方式一：直接双击 `index.html`。** 适用于允许浏览器直连的服务商（如 OpenAI、Claude、Gemini、OpenRouter）。
+**方式一：直接双击 `index.html`。** 适用于允许浏览器直连的服务商：OpenAI、Claude、Gemini、DeepSeek、Kimi、通义千问、豆包、硅基流动、OpenRouter、xAI。
 
 **方式二（推荐）：用自带的本地服务器启动。** 需要 Node.js 18 或更高版本：
 
@@ -29,6 +29,33 @@ node server.js
 然后在「设置」里勾选「通过本地代理转发」。很多服务商不允许网页直接调用（浏览器会报 CORS 错误），代理会帮你转发请求。代理只监听本机 127.0.0.1，只接受来自本页面的请求，不保存、不打印任何内容。
 
 如果需要科学上网才能访问某个服务商，请先让终端能联网再运行 `node server.js`（Node 的请求不走浏览器代理）。
+
+## 没有电脑：用手机
+
+整个项目是静态网页，手机浏览器就能跑，只是需要有人把它放到网上。两种办法：
+
+### A. 在 claude.ai / Claude App 里打开（免 Key）
+
+把这个项目作为 claude.ai 的 artifact 页面发布后，用 Claude App 或手机浏览器登录 claude.ai 打开即可：
+
+- **不用 API Key**：服务商自动变成「Claude（claude.ai 内置）」，消耗的是你自己 Claude 套餐的用量。第一次调用会弹窗请你允许。
+- **数据存在你的 claude.ai 账号里**：只有你自己能看到（页面作者也看不到），换手机、换电脑打开同一个链接，进度都在。
+- **限制**：claude.ai 里的页面不能连接外部网站，所以这种方式下只能用内置 Claude，不能填 DeepSeek / OpenAI 等的 Key。微调数据 `.jsonl` 会以 `-jsonl.txt` 结尾下载，改回 `.jsonl` 即可使用。
+- 蒸馏时一次最多送 5 万字左右给模型，语料多时会自动分更多段。
+
+### B. 用 GitHub Pages 托管（用自己的 API Key）
+
+1. 在 GitHub 打开本仓库 → Settings → Pages。
+2. Source 选 “Deploy from a branch”，分支选放着本项目的分支，目录选 `/ (root)`，保存。
+3. 等一两分钟，打开 `https://<用户名>.github.io/<仓库名>/self-distill/`。
+
+手机上打开后在「设置」里选服务商、填 Key 即可。注意：
+
+- 能直连的服务商：OpenAI、Claude、Gemini、DeepSeek、Kimi、通义千问、豆包、硅基流动、OpenRouter、xAI。
+- **智谱 GLM 不允许网页直连**，本地代理在手机上也用不了，所以手机上请换别家，或通过 OpenRouter 这类中转调用。
+- Ollama（本地模型）需要电脑，手机上不可用。
+- 数据存在手机浏览器里。iPhone 的 Safari 可能清理长时间不访问的网站数据，清浏览器缓存也会丢，**答完一批就去「语料」页导出备份**。
+- 可以用浏览器的“添加到主屏幕”，像 App 一样打开。
 
 ## 支持的服务商
 
@@ -63,7 +90,7 @@ node server.js
 
 ## 隐私
 
-- 所有回答、说明书、对话都存在当前浏览器的 IndexedDB 里，不会上传到任何地方。
+- 所有回答、说明书、对话都存在当前浏览器的 IndexedDB 里，不会上传到任何地方。（在 claude.ai 里打开时例外：同时存一份到你 claude.ai 账号下这个页面的私有空间，只有你自己能读。）
 - 只有在你点击「蒸馏 / 对话 / 盲测 / 测试连接」或者题库答完需要模型出题时，才会把需要的内容发给**你自己选的服务商**。
 - API Key 默认只在当前标签页有效（sessionStorage），勾选“记住 Key”才会保存在本机。公用电脑不要勾。
 - 换设备或清浏览器数据前，记得在「语料」页导出备份。
@@ -73,9 +100,10 @@ node server.js
 ```
 index.html        页面骨架
 css/style.css     样式（支持深色模式和手机）
+js/runtime.js     检测是否在 claude.ai 里运行，按需取用内置能力
 js/questions.js   题库：一档 50 题 + 二档 500 题 + 自由书写灵感
-js/store.js       本地存储（IndexedDB，失败时退回 localStorage）
-js/providers.js   各家模型接口适配，统一流式输出
+js/store.js       存储（本机 IndexedDB / localStorage；在 claude.ai 里同时分块存到账号云端）
+js/providers.js   各家模型接口适配（含 claude.ai 内置 Claude），统一流式输出
 js/distill.js     语言指纹、分段蒸馏、示例挑选、分身提示词、动态出题、聊天记录解析、导出
 js/app.js         界面与交互
 server.js         零依赖本地服务器 + 跨域代理
