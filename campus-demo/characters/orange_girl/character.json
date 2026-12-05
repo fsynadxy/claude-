@@ -1,7 +1,14 @@
 {
  "character_px": 998,
  "bottom_pad_px": 9,
- "walk": {
+ "idle": {
+  "frames": [
+   "idle_front.png"
+  ],
+  "anchor_x_px": 327.9,
+  "width_px": 585
+ },
+ "walk_r": {
   "frames": [
    "walk_00.png",
    "walk_01.png",
@@ -16,11 +23,40 @@
   "width_px": 651,
   "frame_advance_px": 106.0
  },
- "idle": {
+ "walk_l": {
   "frames": [
-   "idle_front.png"
+   "walk_l_00.png",
+   "walk_l_01.png",
+   "walk_l_02.png",
+   "walk_l_03.png",
+   "walk_l_04.png",
+   "walk_l_05.png",
+   "walk_l_06.png",
+   "walk_l_07.png"
   ],
-  "anchor_x_px": 327.9,
-  "width_px": 585
- }
+  "anchor_x_px": 305.1,
+  "width_px": 686,
+  "frame_advance_px": 109.0
+ },
+ "turn_r": {
+  "frames": [
+   "turn_r_00.png",
+   "turn_r_01.png",
+   "turn_r_02.png",
+   "turn_r_03.png"
+  ],
+  "anchor_x_px": 370.8,
+  "width_px": 723
+ },
+ "turn_l": {
+  "frames": [
+   "turn_l_00.png",
+   "turn_l_01.png",
+   "turn_l_02.png",
+   "turn_l_03.png"
+  ],
+  "anchor_x_px": 328.6,
+  "width_px": 721
+ },
+ "note": "walk_r/walk_l：侧面走路循环（向右/向左）；turn_r/turn_l：从侧面转到正面（倒放就是从正面转回侧面）；idle：正面待机"
 }

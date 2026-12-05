@@ -40,6 +40,17 @@ static func m(id: String) -> Material:
 	return mat
 
 
+## 这个名字有没有对应的材质（导入 Blender 模型时按材质名替换用）
+static func has(id: String) -> bool:
+	if _cache.has(id):
+		return true
+	var mat: Material = _make(id)
+	if mat == null:
+		return false
+	_cache[id] = mat
+	return true
+
+
 ## 中文无衬线字体（按顺序找系统里有的）
 static func cjk_font() -> SystemFont:
 	if _font == null:
@@ -108,6 +119,15 @@ static func _glass(emis := Color.BLACK, night_e := 0.0) -> StandardMaterial3D:
 		g.emission = emis
 		g.emission_energy_multiplier = 0.0
 		night_glow[g] = ["window", 0.0, night_e]
+	return g
+
+
+## 透明玻璃：能看见教室里面，同时反射天空
+static func _clear_glass() -> StandardMaterial3D:
+	var g := _std(Color(0.78, 0.86, 0.9, 0.16), 0.03, 0.0)
+	g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	g.metallic_specular = 0.9
+	g.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return g
 
 
@@ -201,4 +221,30 @@ static func _make(id: String) -> Material:
 		"city": return _night_shader(CITY)
 		"hill": return _std(Color("5a6b5e"), 1.0)
 		"flag": return _sh(FLAG)
+		# —— Blender 精细模型用到的材质（室内、细部）——
+		"slab": return _plaster(Color("bdbab3"), 0.3)
+		"glass_clear": return _clear_glass()
+		"sill_white": return _std(Color("f2f0ea"), 0.6)
+		"room_wall": return _std(Color("e6e1d6"), 0.85)
+		"room_ceiling": return _std(Color("f2f2ef"), 0.9)
+		"room_floor": return _std(Color("b08a62"), 0.55)
+		"room_wall_lit": return _glow(Color("e6e1d6"), Color("fff6ea"), "window", 0.12, 0.55, 0.85)
+		"room_ceiling_lit": return _glow(Color("f2f2ef"), Color("ffffff"), "window", 0.2, 0.9, 0.9)
+		"room_floor_lit": return _glow(Color("b08a62"), Color("c9a27a"), "window", 0.08, 0.35, 0.55)
+		"ceiling_light": return _glow(Color("f4f6f8"), Color("eef6ff"), "window", 1.4, 4.0, 0.3)
+		"ceiling_light_off": return _std(Color("dfe3e6"), 0.3)
+		"board_green": return _std(Color("2f4d3c"), 0.75)
+		"desk_wood": return _std(Color("c79a68"), 0.6)
+		"platform_wood": return _std(Color("9a7350"), 0.65)
+		"locker_wood": return _std(Color("c9a77c"), 0.7)
+		"locker_shadow": return _std(Color("4a3d30"), 0.9)
+		"door_wood": return _std(Color("a07a55"), 0.6)
+		"steel_gray": return _std(Color("8a9096"), 0.45, 0.6)
+		"steel_white": return _std(Color("e4e5e2"), 0.5, 0.3)
+		"door_steel": return _std(Color("6f7f78"), 0.45, 0.4)
+		"exit_sign": return _glow(Color("2fbf6a"), Color("3cff8a"), "lamp", 1.2, 3.0, 0.3)
+		"ac_unit": return _std(Color("e1e3e0"), 0.5, 0.1)
+		"grille": return _std(Color("3a3d40"), 0.6, 0.4)
+		"fire_red": return _std(Color("c8322f"), 0.4, 0.1)
+		"pipe_cover": return _plaster(Color("d8d0c0"), 0.2, 0.7)
 	return null

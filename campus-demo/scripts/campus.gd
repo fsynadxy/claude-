@@ -19,7 +19,12 @@ const Props := preload("res://scripts/build/props.gd")
 const Trees := preload("res://scripts/build/trees.gd")
 
 const SCHOOL_NAME := "星见坂学园"
+## Blender 建的精细模型（tools/blender/build_school.py 生成）
+const MAIN_GLB := "res://models/main_building.glb"
+const NORTH_GLB := "res://models/north_building.glb"
 
+## 主楼和北楼用 Blender 精细模型（关掉则用代码生成的简化版）
+@export var use_blender_models := true
 @export var build_trees := true
 @export var build_town := true
 ## 在检查器里勾一下就会重新生成
@@ -129,7 +134,44 @@ func _ground() -> void:
 
 # ---------------------------------------------------------------- 建筑
 
+## 摆放一个 glb 模型，并按材质名换成 Mats 里的程序化材质（墙面污渍、铺装砖缝、夜间发光等）
+func _place_model(path: String, pos: Vector3) -> Node3D:
+	var ps := load(path) as PackedScene
+	if ps == null:
+		return null
+	var inst := ps.instantiate() as Node3D
+	inst.position = pos
+	add_child(inst)
+	_apply_mats(inst)
+	return inst
+
+
+func _apply_mats(n: Node) -> void:
+	var mi := n as MeshInstance3D
+	if mi and mi.mesh:
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i)
+			if m and Mats.has(m.resource_name):
+				mi.set_surface_override_material(i, Mats.m(m.resource_name))
+	for c in n.get_children():
+		_apply_mats(c)
+
+
+func _use_glb(path: String) -> bool:
+	return use_blender_models and ResourceLoader.exists(path)
+
+
 func _main_building() -> void:
+	if _use_glb(MAIN_GLB):
+		_place_model(MAIN_GLB, Vector3(0, 0, -22))
+		_clock(Vector3(0, 4 * School.FH + 2.6, -22 + 8.0 + 0.25))
+		_label(SCHOOL_NAME, Vector3(0, 3.25, -22 + 8.0 + 3.24), 0.0, 24, Mats.cjk_font(), Color("e3cc94"))
+		var bk2 := MeshKit.new()
+		bk2.push_at(Vector3(-24, 0, -28))
+		School.bridge(bk2, 15.0, 3.6, School.FH, _rng)
+		bk2.pop()
+		_add(bk2, "Bridge")
+		return
 	var kit := MeshKit.new()
 	kit.push_at(Vector3(0, 0, -22))
 	School.block(kit, {
@@ -180,6 +222,9 @@ func _hand(pos: Vector3, length: float, width: float) -> Node3D:
 
 
 func _north_building() -> void:
+	if _use_glb(NORTH_GLB):
+		_place_model(NORTH_GLB, Vector3(-6, 0, -48))
+		return
 	var kit := MeshKit.new()
 	kit.push_at(Vector3(-6, 0, -48))
 	School.block(kit, {
@@ -453,6 +498,8 @@ func _route_and_shots() -> void:
 		{"name": "钟楼", "from": Vector3(9, 1.3, -5.5), "to": Vector3(4, 1.3, -6.5), "look_from": Vector3(0, 16.5, -14.0), "look_to": Vector3(0, 17.3, -14.0), "fov": 55.0},
 		{"name": "天台", "from": Vector3(25, 16.5, -18.4), "to": Vector3(17, 16.5, -18.0), "look_from": Vector3(-20, 16.2, -17.6), "look_to": Vector3(-26, 16.0, -17.8), "fov": 58.0},
 		{"name": "操场", "from": Vector3(-52, 9.5, -15.0), "to": Vector3(-64, 10.0, -14.0), "look_from": Vector3(-104, 0.0, -46.0), "look_to": Vector3(-112, 0.0, -47.0), "fov": 52.0},
+		{"name": "阳台和窗", "from": Vector3(-23, 4.6, -4.0), "to": Vector3(-15, 5.0, -5.0), "look_from": Vector3(-17, 6.2, -15.0), "look_to": Vector3(-12, 6.4, -15.0), "fov": 50.0},
+		{"name": "疏散楼梯", "from": Vector3(-58, 2.0, 2.0), "to": Vector3(-54, 3.5, -2.0), "look_from": Vector3(-45, 6.5, -21.0), "look_to": Vector3(-45, 7.5, -22.0), "fov": 50.0},
 		{"name": "体育馆", "from": Vector3(50, 1.7, 1.5), "to": Vector3(59, 1.8, 0.5), "look_from": Vector3(73, 6.0, -17.0), "look_to": Vector3(75, 6.5, -17.0), "fov": 55.0},
 		{"name": "泳池", "from": Vector3(38, 4.2, 4.0), "to": Vector3(50, 4.4, 4.5), "look_from": Vector3(48, 1.0, 18.0), "look_to": Vector3(56, 1.0, 18.0), "fov": 55.0},
 		{"name": "校门外", "from": Vector3(-177, 1.6, -10.0), "to": Vector3(-178, 1.6, -5.0), "look_from": Vector3(-166, 1.9, 2.0), "look_to": Vector3(-166, 1.9, 0.5), "fov": 50.0},

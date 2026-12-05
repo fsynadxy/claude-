@@ -8,7 +8,7 @@ extends Node3D
 ## 如果模型带走路动画，可以在 _animate() 里改成播放 AnimationPlayer。
 
 @export var speed := 1.25
-@export var idle_time := 2.5
+@export var idle_time := 3.5
 
 var route := PackedVector3Array()
 var distance := 0.0
@@ -44,6 +44,11 @@ func set_route(r: PackedVector3Array) -> void:
 		_total += l
 	distance = clampf(distance, 0.0, _total)
 	_place(1.0, true)
+
+
+## 还要停留多久（秒）；没在停留时为 0。角色可以据此提前开始转身
+func wait_left() -> float:
+	return maxf(_wait, 0.0)
 
 
 ## 直接跳到路线上的某个距离（截图 / 调试用）
