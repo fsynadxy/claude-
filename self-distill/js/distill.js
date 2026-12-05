@@ -6,12 +6,46 @@ const Distill = (() => {
       case 'reply': return `【${a.from || '对方'}发来】${a.text}\n【${name}回】${a.answer}`;
       case 'rewrite': return `【书面原句】${a.text}\n【${name}会这么说】${a.answer}`;
       case 'free': return `【${name}的随笔：${a.text}】\n${a.answer}`;
+      case 'talk': return talkItem(a, name);
       default: return `【问】${a.text}\n【${name}答】${a.answer}`;
     }
   }
 
+  /* 聊天采集的一轮：对方说的话 → 你的回复 */
+  function talkItem(a, name) {
+    const who = a.kind === 'post' ? `网友${a.from}` : `${a.from}（${a.rel}）`;
+    if (!a.k && a.kind === 'moment') return `【${who}发了条朋友圈】${a.text}\n【${name}评论】${a.answer}`;
+    if (!a.k && a.kind === 'post') return `【${who}发的帖子】${a.text}\n【${name}评论】${a.answer}`;
+    return `【${who}发来】${a.text}\n【${name}回】${a.answer}`;
+  }
+
+  /* 同一段聊天按原样还原成对话记录 */
+  function sceneText(items, name) {
+    const a0 = items[0];
+    const head = a0.kind === 'moment' ? `【${a0.from}（${a0.rel}）发了条朋友圈，${name}在评论区和 TA 聊】`
+      : a0.kind === 'post' ? `【网友${a0.from}发的帖子，${name}在下面评论】`
+      : `【${name}和${a0.from}（${a0.rel}）的聊天】`;
+    const lines = [head];
+    for (const a of items) {
+      if (a.text) for (const l of a.text.split('\n')) lines.push(`${a.from}：${l}`);
+      for (const l of String(a.answer).split('\n')) lines.push(`${name}：${l}`);
+    }
+    return lines.join('\n');
+  }
+
   function corpusText(answers, name) {
-    return answers.map((a) => fmtItem(a, name)).join('\n\n');
+    const scenes = new Map();
+    for (const a of answers) if (a.type === 'talk' && a.scene) (scenes.get(a.scene) || scenes.set(a.scene, []).get(a.scene)).push(a);
+    const out = [];
+    const done = new Set();
+    for (const a of answers) {
+      if (a.type === 'talk' && a.scene) {
+        if (done.has(a.scene)) continue;
+        done.add(a.scene);
+        out.push(sceneText(scenes.get(a.scene), name));
+      } else out.push(fmtItem(a, name));
+    }
+    return out.join('\n\n');
   }
 
   function chunk(answers, maxChars, name) {
@@ -262,7 +296,9 @@ ${personaSpec(name)}`;
         sc = sc / Math.sqrt(qb.size + 1);
       }
       if (a.type === 'reply') sc += 0.6;
+      if (a.type === 'talk') sc += 0.8;
       if (relWords.length && a.type === 'reply' && relWords.some((w) => (a.from || '').includes(w))) sc += 1.2;
+      if (relation && a.type === 'talk' && a.rel === relation) sc += 1.2;
       return { a, sc, r: Math.random() };
     });
     const half = Math.ceil(k / 2);
@@ -300,8 +336,24 @@ ${examples.map((a) => fmtItem(a, name)).join('\n\n')}
   /* 给“盲测”和导出用：把一道题变成对分身的提问 */
   function asPrompt(item) {
     if (item.type === 'reply') return { relation: relationOf(item.from), msg: item.text };
+    if (item.type === 'talk') {
+      const relation = item.kind === 'post' ? '网友' : item.rel || '朋友';
+      if (!item.k && item.kind === 'moment') return { relation, msg: `【${item.from}发了条朋友圈】${item.text}\n（你在下面评论）` };
+      if (!item.k && item.kind === 'post') return { relation, msg: `【网上看到一个帖子】${item.text}\n（你在下面评论）` };
+      return { relation, msg: item.text };
+    }
     if (item.type === 'rewrite') return { relation: '朋友', msg: `用你平时的说话方式说这句话（只说这句话本身，不要解释）：${item.text}` };
     return { relation: '朋友', msg: item.text };
+  }
+
+  /* 聊天采集里的一轮，连同它前面的几轮，变成多轮对话（盲测用） */
+  function talkHistory(answers, item, maxTurns = 6) {
+    const prev = answers.filter((a) => a.scene === item.scene && a.type === 'talk' && (a.k || 0) < (item.k || 0))
+      .sort((x, y) => (x.k || 0) - (y.k || 0)).slice(-maxTurns);
+    const msgs = [];
+    for (const a of prev) msgs.push({ role: 'user', content: asPrompt(a).msg }, { role: 'assistant', content: a.answer });
+    msgs.push({ role: 'user', content: asPrompt(item).msg });
+    return msgs;
   }
 
   function relationOf(from) {
@@ -415,12 +467,31 @@ ${sample}
 
   function exportJSONL(name, answers) {
     const sys = `你是${name}，用${name}平时的说话方式回复。`;
-    return answers.filter((a) => a.answer).map((a) => {
+    const rows = [];
+    const scenes = new Map();
+    for (const a of answers) {
+      if (!a.answer) continue;
+      if (a.type === 'talk' && a.scene) {
+        if (!scenes.has(a.scene)) { scenes.set(a.scene, []); rows.push({ scene: scenes.get(a.scene) }); }
+        scenes.get(a.scene).push(a);
+        continue;
+      }
       const { msg } = asPrompt(a);
       const user = a.type === 'reply' ? `（${a.from}发来）${msg}` : a.type === 'free' ? `写一段：${a.text}` : msg;
-      return JSON.stringify({ messages: [{ role: 'system', content: sys }, { role: 'user', content: user }, { role: 'assistant', content: a.answer }] });
+      rows.push({ messages: [{ role: 'system', content: sys }, { role: 'user', content: user }, { role: 'assistant', content: a.answer }] });
+    }
+    // 一段聊天导出成一条多轮对话样本
+    return rows.map((r) => {
+      if (r.messages) return JSON.stringify(r);
+      const msgs = [{ role: 'system', content: sys }];
+      r.scene.sort((x, y) => (x.k || 0) - (y.k || 0)).forEach((a, i) => {
+        const { msg } = asPrompt(a);
+        const user = i === 0 && a.kind === 'dm' ? `（${a.from}发来）${msg}` : msg;
+        msgs.push({ role: 'user', content: user || '……' }, { role: 'assistant', content: a.answer });
+      });
+      return JSON.stringify({ messages: msgs });
     }).join('\n');
   }
 
-  return { stats, statsText, corpusText, fmtItem, buildPersona, pickExamples, twinSystem, asPrompt, relationOf, generateQuestions, parseChat, exportPrompt, exportJSONL };
+  return { stats, statsText, corpusText, fmtItem, buildPersona, pickExamples, twinSystem, asPrompt, talkHistory, relationOf, generateQuestions, parseChat, exportPrompt, exportJSONL };
 })();

@@ -83,6 +83,7 @@
     answers: [], skipped: [], gen: [], order2: null,
     persona: '', personaAt: 0, personaModel: '',
     chat: [], relation: '好朋友', customRelation: '',
+    talk: null, talkTopics: [], talkProfile: '', talkWho: '随机',
     test: { rounds: 0, fooled: 0 },
     settings: { ...DEFAULT_SETTINGS, per: {} },
   });
@@ -176,7 +177,8 @@
   const isQA = (a) => a.cat !== 'free' && a.cat !== 'import';
   const qaCount = () => S.answers.filter(isQA).length;
   const answeredIds = () => new Set(S.answers.map((a) => a.qid));
-  const lastQA = () => [...S.answers].reverse().find(isQA);
+  const lastQA = () => [...S.answers].reverse().find((a) => isQA(a) && a.type !== 'talk');
+  const talkCount = () => S.answers.filter((a) => a.type === 'talk').length;
 
   function pool() {
     if (S.tier === 1) return QBANK.T1;
@@ -188,13 +190,7 @@
     return pool().find((q) => q && !done.has(q.id) && !sk.has(q.id)) || null;
   }
   function target() { return S.tier === 1 ? QBANK.T1.length : S.tier === 2 ? S.target2 : (S.target3 || Infinity); }
-  function progress() {
-    if (S.tier === 1) {
-      const done = answeredIds();
-      return { n: QBANK.T1.filter((q) => done.has(q.id)).length, t: QBANK.T1.length };
-    }
-    return { n: qaCount(), t: target() };
-  }
+  function progress() { return { n: qaCount(), t: target() }; }
   const TIER_NAMES = { 1: '一档 · 浅尝', 2: '二档 · 深潜', 3: '三档 · 无界' };
 
   /* ---------- 首页 ---------- */
@@ -203,12 +199,12 @@
     const chars = S.answers.reduce((s, a) => s + len(a.answer), 0);
     const extra = S.answers.length - qa;
     $('#heroStats').innerHTML = [
-      [qa, '道题已回答'],
+      [qa, '条回答'],
       [chars.toLocaleString(), '字语料'],
-      [extra, '篇书写/聊天'],
+      [extra, '篇书写/导入'],
       [S.persona ? '已生成' : '未生成', '人格说明书'],
     ].map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
-    $('#heroGo').textContent = qa ? '继续答题' : '开始答题';
+    $('#heroGo').textContent = apiReady() ? (qa ? '接着聊' : '开始聊天') : (qa ? '继续答题' : '开始答题');
     $('#storeNote').textContent = Store.mode() === 'cloud'
       ? '你的数据保存在自己的 claude.ai 账号里（只有你能看到），换手机或电脑打开这个页面都还在。模型用的是你自己的 Claude，不需要 API Key。'
       : '你的数据保存在这台设备的浏览器里。手机浏览器长期不打开可能会清掉数据，建议把页面添加到主屏幕，并定期在「语料」页导出备份。';
@@ -223,9 +219,9 @@
     $('#flaskPct').setAttribute('y', 182);
 
     const tiers = [
-      { lv: 1, name: '浅尝', num: QBANK.T1.length, unit: '题', desc: '大约 15 分钟。日常问答、消息回复、改写句子，先抓住你说话的基本样子。' },
-      { lv: 2, name: '深潜', num: S.target2, unit: '题', desc: `300 到 1000 题自选。朋友、家人、同事、暧昧对象、陌生人发来的消息，再加情绪、观点、回忆和价值观。内置 ${QBANK.T1.length + QBANK.T2.length} 道题，超出的部分由模型读你的回答后追问。` },
-      { lv: 3, name: '无界', num: S.target3 || '∞', unit: S.target3 ? '题' : '', desc: '不设上限，目标你自己定。题库答完后模型会一直追问；还能自由书写、导入聊天记录。语料越多，分身越像你。' },
+      { lv: 1, name: '浅尝', num: QBANK.T1.length, unit: '条', desc: '大约 15 分钟。和 AI 扮演的朋友、家人随便聊几句，或者答几道题，先抓住你说话的基本样子。' },
+      { lv: 2, name: '深潜', num: S.target2, unit: '条', desc: `300 到 1000 条自选。朋友、家人、同事、暧昧对象、陌生人轮流来找你聊天；不想聊也可以答内置的 ${QBANK.T1.length + QBANK.T2.length} 道题，答完了模型接着追问。` },
+      { lv: 3, name: '无界', num: S.target3 || '∞', unit: S.target3 ? '条' : '', desc: '不设上限，目标你自己定。可以一直聊下去，也能自由书写、导入真实的聊天记录。语料越多，分身越像你。' },
     ];
     $('#tiers').innerHTML = tiers.map((t) => `
       <div class="tier ${S.tier === t.lv ? 'current' : ''}">
@@ -246,18 +242,18 @@
       if (!b) return;
       const lv = Number(b.dataset.tier);
       if (lv !== S.tier) { S.tier = lv; cur = null; genErr = ''; save(); toast(`已切换到${TIER_NAMES[lv]}，之前的回答都保留`); }
-      pane = 'qa';
+      pane = null;
       location.hash = '#collect';
     });
     $('#tiers').addEventListener('input', (e) => {
       if (e.target.id === 't2Range') {
         S.target2 = Number(e.target.value);
         $('#t2Out').textContent = S.target2;
-        $('#tnum2').innerHTML = `${S.target2}<small>题</small>`;
+        $('#tnum2').innerHTML = `${S.target2}<small>条</small>`;
         save();
       } else if (e.target.id === 't3Inp') {
         S.target3 = Math.max(0, Math.floor(Number(e.target.value) || 0));
-        $('#tnum3').innerHTML = S.target3 ? `${S.target3}<small>题</small>` : '∞';
+        $('#tnum3').innerHTML = S.target3 ? `${S.target3}<small>条</small>` : '∞';
         save();
       }
     });
@@ -267,27 +263,29 @@
   let cur = null; // { q, shownAt, editing }
   let genBusy = false;
   let genErr = '';
-  let pane = 'qa';
+  let pane = null; // 第一次进来：能用模型就先聊天，否则答题
 
   function renderProgress() {
     const p = progress();
     $('#tierPill').textContent = TIER_NAMES[S.tier];
     const t = Number.isFinite(p.t) ? p.t : '∞';
-    const extra = S.tier === 1 ? '' : `（含 AI 追问 ${S.answers.filter((a) => a.gen).length} 题）`;
-    $('#progText').textContent = `${p.n} / ${t} ${extra}`;
+    const parts = [talkCount() && `聊天 ${talkCount()}`, S.answers.some((a) => a.gen) && `AI 追问 ${S.answers.filter((a) => a.gen).length}`].filter(Boolean);
+    $('#progText').textContent = `${p.n} / ${t}${parts.length ? `（${parts.join(' · ')}）` : ''}`;
     const ratio = Number.isFinite(p.t) ? Math.min(1, p.n / p.t) : Math.min(1, p.n / 1000);
     $('#progBar').style.width = (ratio * 100).toFixed(1) + '%';
   }
 
   function renderCollect() {
+    if (!pane) pane = apiReady() ? 'talk' : 'qa';
     renderProgress();
     $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.pane === pane));
     $$('.pane').forEach((p) => p.classList.toggle('hidden', p.id !== 'pane-' + pane));
+    if (pane === 'talk') return renderTalk();
     if (pane === 'free') return renderFree();
     if (pane === 'import') return;
     if (cur && cur.editing) return drawQ();
     const p = progress();
-    if (S.tier !== 1 && p.n >= p.t) return drawDone();
+    if (p.n >= p.t) return drawDone();
     const q = nextQ();
     if (q) {
       if (!cur || cur.q.id !== q.id) cur = { q, shownAt: Date.now(), editing: null };
@@ -359,14 +357,14 @@
 
   function drawDone() {
     const p = progress();
-    const tierDone = S.tier === 1
-      ? `<p>一档的 ${QBANK.T1.length} 道题都过了一遍（跳过 ${QBANK.T1.filter((q) => S.skipped.includes(q.id)).length} 道）。现在就能蒸馏出一个粗略的你；想更像，就升到二档。</p>`
-      : `<p>已经达到这一档的目标。可以先去蒸馏，也可以继续加题。</p>`;
+    const tierDone = S.tier !== 1 ? '<p>已经达到这一档的目标。可以先去蒸馏，也可以继续加量。</p>'
+      : p.n >= p.t ? `<p>一档的 ${p.t} 条攒够了，现在就能蒸馏出一个粗略的你；想更像，就升到二档。</p>`
+      : `<p>一档的题都过了一遍（跳过 ${QBANK.T1.filter((q) => S.skipped.includes(q.id)).length} 道），还差 ${p.t - p.n} 条。去「聊天」再聊几句，或者直接升到二档。</p>`;
     $('#qCard').innerHTML = `<div class="card done">
-      <div class="big">${p.n}</div><p class="muted">道题已回答</p>${tierDone}
+      <div class="big">${p.n}</div><p class="muted">条回答</p>${tierDone}
       <div class="row wrap center">
         <a class="btn" href="#distill">去蒸馏</a>
-        ${S.tier === 1 ? '<button class="btn ghost" data-act="up2" type="button">升到二档</button>' : '<button class="btn ghost" data-act="more" type="button">目标再加 100 题</button>'}
+        ${S.tier === 1 ? '<button class="btn ghost" data-act="up2" type="button">升到二档</button>' : '<button class="btn ghost" data-act="more" type="button">目标再加 100 条</button>'}
         ${S.tier === 2 ? '<button class="btn ghost" data-act="up3" type="button">升到三档</button>' : ''}
         ${S.skipped.length ? '<button class="btn ghost" data-act="unskip" type="button">把跳过的题找回来</button>' : ''}
       </div></div>`;
@@ -379,7 +377,7 @@
     }
     if (!apiReady() || genErr) {
       $('#qCard').innerHTML = `<div class="card done">
-        <div class="big">${qaCount()}</div><p class="muted">道题已回答</p>
+        <div class="big">${qaCount()}</div><p class="muted">条回答</p>
         <p>${genErr ? '出题失败：' + esc(genErr) : '内置题库都答完（或跳过）了。配置好 API 后，模型会读你的回答，然后接着追问新问题。'}</p>
         <div class="row wrap center">
           ${genErr ? '<button class="btn" data-act="gen" type="button">重试</button>' : '<a class="btn" href="#setup">去配置 API</a>'}
@@ -397,7 +395,7 @@
     genErr = '';
     drawNeedGen();
     try {
-      const asked = S.answers.filter(isQA).map((a) => a.text);
+      const asked = S.answers.filter((a) => isQA(a) && a.type !== 'talk').map((a) => a.text);
       const qs = await Distill.generateQuestions(S.answers.filter((a) => a.answer), asked, cfg(), 10);
       if (!qs.length) throw new Error('模型没有出题，再试一次');
       S.gen.push(...qs);
@@ -422,7 +420,7 @@
       const act = b.dataset.act;
       if (act === 'up2') { S.tier = 2; toast('已升到二档'); }
       else if (act === 'up3') { S.tier = 3; toast('已升到三档'); }
-      else if (act === 'more') { if (S.tier === 2) S.target2 = Math.min(1000, S.target2 + 100); else S.target3 = (S.target3 || qaCount()) + 100; if (S.tier === 2 && qaCount() >= 1000) { S.tier = 3; toast('二档最多 1000 题，已升到三档'); } }
+      else if (act === 'more') { if (S.tier === 2) S.target2 = Math.min(1000, S.target2 + 100); else S.target3 = (S.target3 || qaCount()) + 100; if (S.tier === 2 && qaCount() >= 1000) { S.tier = 3; toast('二档最多 1000 条，已升到三档'); } }
       else if (act === 'unskip') { S.skipped = []; toast('跳过的题回来了'); }
       else if (act === 'gen') { genErr = ''; }
       else if (act === 'free') { pane = 'free'; }
@@ -521,6 +519,217 @@
     toast(`导入了 ${n} 条`);
   }
 
+  /* ---------- 聊天采集 ---------- */
+  let talkBusy = null; // 'open' 正在开场 | 'reply' 对方正在回
+  let talkCtl = null;
+  let talkTimer = null;
+  let revealTimer = null;
+  let talkShown = Infinity; // 已经显示出来的消息条数，其余的还在“正在输入”
+  let talkErr = '';
+  const talkOn = () => location.hash === '#collect' && pane === 'talk';
+  const lastIsMe = (t) => !!(t && t.msgs.length && t.msgs[t.msgs.length - 1].me);
+
+  /* 上次提交之后：对方说的几条 + 我回的几条 */
+  function talkPending(t) {
+    const seg = t.msgs.slice(t.cut || 0);
+    const i = seg.findIndex((m) => m.me);
+    if (i < 0) return null;
+    return { theirs: seg.slice(0, i).map((m) => m.text), mine: seg.slice(i).filter((m) => m.me).map((m) => m.text) };
+  }
+
+  /* 把我这一轮的回复存成一条语料 */
+  function talkCommit() {
+    const t = S.talk;
+    const p = t && talkPending(t);
+    if (!p || !p.mine.length) return;
+    const ans = p.mine.join('\n');
+    t.cut = t.msgs.length;
+    if (!p.theirs.length) {
+      // 对方没回（比如出错了）我又补了几句：并进上一轮
+      const prev = [...S.answers].reverse().find((a) => a.scene === t.id);
+      if (prev) { prev.answer += '\n' + ans; save(); return; }
+    }
+    S.answers.push({ id: uid(), qid: `talk-${t.id}-${t.turns}`, cat: 'talk', type: 'talk', kind: t.kind, rel: t.rel, from: t.name, scene: t.id, k: t.turns, text: p.theirs.join('\n'), answer: ans, ts: Date.now() });
+    t.turns++;
+    const n = qaCount();
+    const pr = progress();
+    if (Number.isFinite(pr.t) && n === pr.t) toast('这一档的目标达成啦！可以去「蒸馏」了，也可以接着聊');
+    else if (n % 50 === 0) toast(`已经攒了 ${n} 条回复！`);
+    save();
+    renderProgress();
+  }
+
+  function talkStop() {
+    clearTimeout(talkTimer);
+    clearTimeout(revealTimer);
+    talkCtl?.abort();
+    talkCtl = null;
+    talkBusy = null;
+    if (S.talk) talkShown = S.talk.msgs.length;
+  }
+
+  /* 换一个人：先把没存的回复存好，再开新场景 */
+  async function talkStart() {
+    talkCommit();
+    talkStop();
+    talkErr = '';
+    if (!apiReady()) return renderTalkBox();
+    S.talk = null;
+    talkBusy = 'open';
+    renderTalkBox();
+    const ctl = (talkCtl = new AbortController());
+    try {
+      const sc = await Talk.open(cfg(), { who: S.talkWho, myName: S.name, profile: S.talkProfile, recent: S.talkTopics.slice(-12), signal: ctl.signal });
+      if (talkCtl !== ctl) return;
+      S.talk = sc;
+      S.talkTopics = [...S.talkTopics, sc.topic].slice(-30);
+      talkShown = 0;
+      save();
+    } catch (e) {
+      if (talkCtl !== ctl) return;
+      if (e.name !== 'AbortError') talkErr = e.message || String(e);
+    }
+    talkCtl = null;
+    talkBusy = null;
+    revealTalk();
+  }
+
+  /* 我停下来之后，让对方回 */
+  async function talkReply() {
+    clearTimeout(talkTimer);
+    const t = S.talk;
+    if (!t || t.ended || talkBusy) return;
+    const inp = $('#tkIn');
+    if (inp.value.trim()) { talkTimer = setTimeout(talkReply, 4000); return; } // 我还在打字，等一等
+    talkCommit();
+    if (!lastIsMe(t)) return;
+    talkBusy = 'reply';
+    talkErr = '';
+    renderTalkBox();
+    const ctl = (talkCtl = new AbortController());
+    try {
+      const r = await Talk.reply(cfg(), t, { myName: S.name, profile: S.talkProfile, signal: ctl.signal });
+      if (talkCtl !== ctl || S.talk !== t) return;
+      const ts = Date.now();
+      talkShown = t.msgs.length;
+      t.msgs.push(...r.lines.map((text) => ({ me: false, text, ts })));
+      if (r.ended) t.ended = true;
+      save();
+    } catch (e) {
+      if (talkCtl !== ctl) return;
+      if (e.name !== 'AbortError') talkErr = e.message || String(e);
+    }
+    talkCtl = null;
+    talkBusy = null;
+    revealTalk();
+  }
+
+  /* 对方的消息一条一条冒出来，中间显示“正在输入” */
+  function revealTalk() {
+    clearTimeout(revealTimer);
+    const t = S.talk;
+    if (!t || talkShown >= t.msgs.length) {
+      if (t) talkShown = t.msgs.length;
+      return renderTalkBox();
+    }
+    renderTalkBox();
+    const next = t.msgs[talkShown];
+    const ms = next.me ? 0 : Math.min(1800, 400 + [...next.text].length * 45);
+    revealTimer = setTimeout(() => { if (S.talk === t) { talkShown++; revealTalk(); } }, ms);
+  }
+
+  function talkSend() {
+    const inp = $('#tkIn');
+    const v = inp.value.replace(/^\s*\n/, '').replace(/\s+$/, '');
+    if (!v.trim()) return;
+    const t = S.talk;
+    if (!t || t.ended) return;
+    if (talkBusy || talkShown < t.msgs.length) return toast('等 TA 说完～');
+    t.msgs.push({ me: true, text: v, ts: Date.now() });
+    talkShown = t.msgs.length;
+    talkErr = '';
+    save();
+    inp.value = '';
+    inp.dispatchEvent(new Event('input'));
+    clearTimeout(talkTimer);
+    talkTimer = setTimeout(talkReply, 1600);
+    renderTalkBox();
+  }
+
+  function renderTalk() {
+    const sel = $('#tkWho');
+    if (!sel.options.length) sel.innerHTML = Talk.WHO.map((w) => `<option>${esc(w)}</option>`).join('');
+    sel.value = Talk.WHO.includes(S.talkWho) ? S.talkWho : '随机';
+    if (document.activeElement !== $('#tkProfile')) $('#tkProfile').value = S.talkProfile || '';
+    if (apiReady() && !S.talk && !talkBusy && !talkErr) return talkStart();
+    renderTalkBox();
+    // 刷新页面前我发了消息但对方还没回：接着让对方回
+    if (S.talk && !S.talk.ended && !talkBusy && !talkErr && lastIsMe(S.talk)) {
+      clearTimeout(talkTimer);
+      talkTimer = setTimeout(talkReply, 800);
+    }
+  }
+
+  function renderTalkBox() {
+    const box = $('#tkBox');
+    const t = S.talk;
+    const composer = (on) => $('#tkComposer').classList.toggle('hidden', !on);
+    $('#tkAv').textContent = t ? firstChar(t.name) : '…';
+    $('#tkName').textContent = t ? t.name : talkBusy === 'open' ? '正在找人…' : '聊天';
+    $('#tkSub').textContent = !t ? '' : t.kind === 'post' ? '网友 · 帖子' : `${t.rel} · ${Talk.KIND_NAME[t.kind]}`;
+    if (!apiReady()) {
+      box.innerHTML = `<div class="empty">聊天模式要先接入一个模型：AI 会扮演你的朋友、家人、同事来找你聊天，你只管回。<br>DeepSeek、Kimi、通义这些都行，聊一轮花不了几分钱。
+        <div class="row wrap center" style="margin-top:14px"><a class="btn" href="#setup">去接入模型</a><button class="btn ghost" data-tk="qa" type="button">先答题（不用模型）</button></div></div>`;
+      return composer(false);
+    }
+    if (!t) {
+      box.innerHTML = talkBusy === 'open' ? '<div class="empty"><span class="dots"><i></i><i></i><i></i></span><br>正在找人陪你聊…</div>'
+        : talkErr ? `<div class="empty">没连上：${esc(talkErr)}<div class="row center" style="margin-top:14px"><button class="btn" data-tk="next" type="button">再试一次</button></div></div>` : '';
+      return composer(false);
+    }
+    const av = esc(firstChar(t.name));
+    const lead = t.kind === 'dm' ? `${esc(t.name)}给你发来消息` : t.kind === 'moment' ? `${esc(t.name)}发了条朋友圈，在下面评论吧` : '刷到一个帖子，在下面评论吧';
+    let h = `<div class="talk-sys">${lead} · 你停下来 TA 才会回</div>`;
+    t.msgs.slice(0, Math.min(talkShown, t.msgs.length)).forEach((m, i) => {
+      if (i === 0 && !m.me && t.kind !== 'dm') h += `<div class="post"><div class="post-head"><span class="avatar">${av}</span><b>${esc(t.name)}</b><span class="muted small">${t.kind === 'post' ? '发帖' : '朋友圈'}</span></div><div class="post-body">${esc(m.text)}</div></div>`;
+      else if (m.me) h += `<div class="msg me"><span class="avatar">我</span><div class="bubble">${esc(m.text)}</div></div>`;
+      else h += `<div class="msg"><span class="avatar">${av}</span><div class="bubble">${esc(m.text)}</div></div>`;
+    });
+    const typing = talkBusy === 'reply' || talkShown < t.msgs.length;
+    if (typing) h += `<div class="msg"><span class="avatar">${av}</span><div class="bubble dots" aria-label="对方正在输入"><i></i><i></i><i></i></div></div>`;
+    if (talkErr && !typing) h += `<div class="talk-sys err">没收到 TA 的回复：${esc(talkErr)} <button class="btn small ghost" data-tk="retry" type="button">重试</button></div>`;
+    if (t.ended && !typing) h += `<div class="talk-end"><div class="talk-sys">${esc(t.name)} 下线了 · 这段聊了 ${t.turns} 轮，都存进语料了</div><button class="btn" data-tk="next" type="button">下一位</button></div>`;
+    box.innerHTML = h;
+    composer(!t.ended);
+    $('#tkIn').placeholder = t.kind !== 'dm' && !t.turns ? '写评论…' : `回复${t.name}…`;
+    if (talkOn()) window.scrollTo(0, document.body.scrollHeight);
+  }
+
+  function bindTalk() {
+    const inp = $('#tkIn');
+    autosize(inp, 200);
+    $('#tkSend').addEventListener('mousedown', (e) => e.preventDefault()); // 手机上点发送不收起键盘
+    $('#tkSend').onclick = talkSend;
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); talkSend(); }
+    });
+    inp.addEventListener('input', () => {
+      // 打了字又删掉：重新开始等对方回
+      if (!inp.value.trim() && !talkBusy && lastIsMe(S.talk) && !S.talk.ended) { clearTimeout(talkTimer); talkTimer = setTimeout(talkReply, 1600); }
+    });
+    $('#tkWho').addEventListener('change', (e) => { S.talkWho = e.target.value; save(); talkStart(); });
+    $('#tkNext').onclick = () => talkStart();
+    $('#tkProfile').addEventListener('change', (e) => { S.talkProfile = e.target.value.trim(); save(); toast('记住了，之后来找你的人会参考这个'); });
+    $('#tkBox').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tk]');
+      if (!b) return;
+      const act = b.dataset.tk;
+      if (act === 'next') talkStart();
+      else if (act === 'retry') { talkErr = ''; talkReply(); }
+      else if (act === 'qa') { pane = 'qa'; renderCollect(); }
+    });
+  }
+
   /* ---------- 语料 ---------- */
   let dataPage = 1;
   function renderData() {
@@ -560,6 +769,7 @@
   }
 
   function itemQ(a) {
+    if (a.type === 'talk') return `【${a.from}·${a.kind === 'dm' ? a.rel : Talk.KIND_NAME[a.kind] || '聊天'}】${a.text}`;
     if (a.type === 'reply') return `【${a.from || '对方'}】${a.text}`;
     if (a.type === 'rewrite') return `【改写】${a.text}`;
     return a.text;
@@ -638,6 +848,9 @@
     $('#clearAll').onclick = async () => {
       if (!(await ask('清空全部回答、说明书、对话和盲测记录？此操作不可撤销，建议先导出备份。', '全部清空'))) return;
       const keepSettings = S.settings;
+      talkStop();
+      talkErr = '';
+      talkShown = Infinity;
       S = fresh();
       S.settings = keepSettings;
       ensureOrder2();
@@ -659,9 +872,10 @@
     const corpus = Distill.corpusText(S.answers, S.name || '我').length;
     const chunkChars = effChunk();
     const parts = Math.max(1, Math.ceil(corpus / chunkChars));
-    const warn = !S.answers.length ? '<br><b>还没有语料。</b>先去答题吧。'
-      : S.answers.length < 30 ? '<br>语料还很少，说明书会比较粗略。建议至少答完一档（50 题）。' : '';
-    $('#distillInfo').innerHTML = `共 <b>${S.answers.length}</b> 条语料（问答 ${qa}，自由书写 ${free}，导入 ${imp}），整理后约 <b>${corpus.toLocaleString()}</b> 字，
+    const talk = talkCount();
+    const warn = !S.answers.length ? '<br><b>还没有语料。</b>先去聊几句吧。'
+      : S.answers.length < 30 ? '<br>语料还很少，说明书会比较粗略。建议至少攒够一档（50 条）。' : '';
+    $('#distillInfo').innerHTML = `共 <b>${S.answers.length}</b> 条语料（聊天 ${talk}，答题 ${qa - talk}，自由书写 ${free}，导入 ${imp}），整理后约 <b>${corpus.toLocaleString()}</b> 字，
       ${parts > 1 ? `将分 <b>${parts}</b> 段分析再汇总（共调用 ${parts + 1} 次）` : '一次调用完成'}。<br>
       模型：${apiReady() ? esc(PROVIDERS[c.provider].name + ' · ' + c.model) : '<a href="#setup">还没配置</a>'}${warn}`;
     $('#persona').value = S.persona;
@@ -678,7 +892,7 @@
   }
 
   async function runDistill() {
-    if (!S.answers.length) return toast('还没有语料，先去答几道题吧');
+    if (!S.answers.length) return toast('还没有语料，先去聊几句吧');
     if (needApi()) return;
     S.name = $('#myName').value.trim() || S.name || '我';
     save();
@@ -706,7 +920,7 @@
       S.personaModel = `${PROVIDERS[c.provider].name} · ${c.model}`;
       save();
       log('完成！');
-      toast('蒸馏完成，去「对话」见见你的分身吧');
+      toast('蒸馏完成，去「分身」页和 TA 聊聊吧');
     } catch (e) {
       log(e.name === 'AbortError' ? '已停止。已经生成的部分留在下面，可以手动保存。' : '出错：' + e.message);
       if (!ta.value.trim()) ta.value = before;
@@ -772,7 +986,7 @@
   function renderMessages() {
     const box = $('#chatBox');
     if (!S.answers.length) {
-      box.innerHTML = '<div class="empty">分身还没有任何语料。<br><a href="#collect">先去答题</a>，至少答完一档效果才像样。</div>';
+      box.innerHTML = '<div class="empty">分身还没有任何语料。<br><a href="#collect">先去攒点语料</a>，至少攒够一档效果才像样。</div>';
     } else if (!S.chat.length) {
       box.innerHTML = `<div class="empty">跟${esc(S.name || '你的分身')}打个招呼吧。${S.persona ? '' : '<br>提示：先去<a href="#distill">蒸馏</a>生成说明书，会像得多。'}</div>`;
     } else {
@@ -792,7 +1006,7 @@
     const inp = $('#chatIn');
     const t = inp.value.trim();
     if (!t) return;
-    if (!S.answers.length) return toast('分身还没有语料，先去答题吧');
+    if (!S.answers.length) return toast('分身还没有语料，先去聊几句吧');
     if (needApi()) return;
     inp.value = '';
     if (!S.chat.length) $('#chatBox').innerHTML = '';
@@ -868,6 +1082,12 @@
   }
 
   function testContext(item) {
+    if (item.type === 'talk') {
+      const prev = S.answers.filter((a) => a.scene === item.scene && (a.k || 0) < (item.k || 0)).sort((x, y) => (x.k || 0) - (y.k || 0)).slice(-2);
+      const them = (t) => String(t || '').split('\n').filter(Boolean).map((l) => `<div class="msg"><span class="avatar">${esc(firstChar(item.from))}</span><div class="bubble">${esc(l)}</div></div>`).join('');
+      const me = (t) => String(t || '').split('\n').filter(Boolean).map((l) => `<div class="msg me"><span class="avatar">我</span><div class="bubble">${esc(l)}</div></div>`).join('');
+      return `<div class="sim"><div class="from">${esc(item.from)} · ${esc(item.kind === 'dm' ? item.rel : Talk.KIND_NAME[item.kind] || '聊天')}</div>${prev.map((a) => them(a.text) + me(a.answer)).join('')}${them(item.text)}</div>`;
+    }
     if (item.type === 'reply') return `<div class="sim"><div class="from">${esc(item.from)}</div><div class="msg"><span class="avatar">${esc(firstChar(item.from))}</span><div class="bubble">${esc(item.text)}</div></div></div>`;
     if (item.type === 'rewrite') return `<div class="qtext">这句话换成你会怎么说？</div><div class="quote">${esc(item.text)}</div>`;
     return `<div class="qtext">${esc(item.text)}</div>`;
@@ -889,8 +1109,8 @@
 
   async function testRound() {
     if (testBusy) return;
-    const cands = S.answers.filter((a) => ['q', 'reply', 'rewrite'].includes(a.type) && a.cat !== 'import' && len(a.answer.trim()) >= 2);
-    if (cands.length < 10) return toast('至少要有 10 条答题记录才能盲测');
+    const cands = S.answers.filter((a) => ['q', 'reply', 'rewrite', 'talk'].includes(a.type) && a.cat !== 'import' && len(a.answer.trim()) >= 2);
+    if (cands.length < 10) return toast('至少要有 10 条回答才能盲测');
     if (needApi()) return;
     const item = cands[Math.floor(Math.random() * cands.length)];
     testCur = { item, opts: [], chosen: null };
@@ -898,9 +1118,12 @@
     drawTest();
     try {
       const { relation, msg } = Distill.asPrompt(item);
-      const examples = Distill.pickExamples(S.answers, { query: msg, relation, k: Number(S.settings.exampleK) || 40, maxChars: 9000, exclude: item.id });
+      const isTalk = item.type === 'talk' && item.scene;
+      const pool = isTalk ? S.answers.filter((a) => a.scene !== item.scene) : S.answers; // 同一段聊天的其他回复不给分身看
+      const examples = Distill.pickExamples(pool, { query: msg, relation, k: Number(S.settings.exampleK) || 40, maxChars: 9000, exclude: item.id });
       const system = Distill.twinSystem({ name: S.name || '我', persona: S.persona, examples, relation });
-      let fake = await LLM.chat(cfg(), { system, messages: [{ role: 'user', content: msg }], size: 'short', temperature: Number(S.settings.temperature), effort: 'low' });
+      const messages = isTalk ? Distill.talkHistory(S.answers, item) : [{ role: 'user', content: msg }];
+      let fake = await LLM.chat(cfg(), { system, messages, size: 'short', temperature: Number(S.settings.temperature), effort: 'low' });
       fake = fake.trim().replace(/\n\s*\n/g, '\n');
       if (!fake) throw new Error('分身没有作答');
       testCur.opts = shuffle([{ real: true, text: item.answer }, { real: false, text: fake }]);
@@ -1035,6 +1258,7 @@
   load().catch((e) => toast('读取本地数据失败：' + e.message)).finally(() => {
     bindHome();
     bindCollect();
+    bindTalk();
     bindData();
     bindDistill();
     bindChat();

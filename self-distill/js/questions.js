@@ -18,6 +18,7 @@ const CATS = {
   humor:    { name: '吐槽玩梗' },
   self:     { name: '自我认知' },
   describe: { name: '描述讲述' },
+  talk:     { name: '聊天' },
   free:     { name: '自由书写' },
   import:   { name: '聊天记录' },
 };

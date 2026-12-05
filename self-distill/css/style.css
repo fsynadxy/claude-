@@ -219,6 +219,27 @@ input[type=range] { width: 100%; accent-color: var(--brand); }
 .typing::after { content: "▍"; animation: blink 1s steps(1) infinite; margin-left: 2px; }
 @keyframes blink { 50% { opacity: 0; } }
 
+/* 聊天采集 */
+.talk-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 10px; }
+.talk-head .row { gap: 8px; }
+.talk-me { margin: 0 0 6px; font-size: 14px; }
+.talk-me summary { cursor: pointer; color: var(--mute); padding: 6px 0; min-height: 32px; }
+.talk-me .inp { margin-top: 6px; }
+.talk-box { min-height: 46vh; padding: 12px 0; }
+.talk-sys { align-self: center; text-align: center; font-size: 12px; color: var(--mute); background: var(--soft); border-radius: 999px; padding: 4px 12px; margin: 4px 0; max-width: 100%; }
+.talk-sys.err { color: var(--bad); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; border-radius: 14px; }
+.talk-end { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 8px; }
+.post { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 6px; }
+.post-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.post-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.6; }
+.dots { display: inline-flex; gap: 4px; align-items: center; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--mute); opacity: 0.4; animation: dot 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: 0.2s; }
+.dots i:nth-child(3) { animation-delay: 0.4s; }
+.bubble.dots { padding: 13px 16px; }
+@keyframes dot { 30% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: 0.7; } }
+
 /* 盲测 */
 .scores { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
 .scores .tile { flex: 1 1 140px; }

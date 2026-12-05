@@ -217,7 +217,8 @@ const LLM = (() => {
     const sample = await Cap('sample');
     if (!sample) throw new LLMError('只有在 claude.ai 或 Claude App 里打开本页时，才能使用内置 Claude。');
     const turns = normTurns(o.messages);
-    const input = o.system ? [{ role: 'user', content: o.system }, ...turns] : turns;
+    // 系统提示并进第一条用户消息里，避免出现连续两条用户消息
+    const input = o.system ? normTurns([{ role: 'user', content: o.system }, ...turns]) : turns;
     const tier = o.size === 'long' ? 'complex' : (['default', 'quick', 'complex'].includes(s.model) ? s.model : 'default');
     try {
       const r = await sample(input, {

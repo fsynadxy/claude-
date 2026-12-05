@@ -14,10 +14,10 @@
   </a>
   <nav id="nav" class="nav">
     <a href="#home">首页</a>
-    <a href="#collect">答题</a>
+    <a href="#collect">聊天</a>
     <a href="#data">语料</a>
     <a href="#distill">蒸馏</a>
-    <a href="#chat">对话</a>
+    <a href="#chat">分身</a>
     <a href="#test">盲测</a>
     <a href="#setup">设置</a>
   </nav>
@@ -29,7 +29,7 @@
     <div class="hero band">
       <div class="hero-text">
         <h1>把你自己，蒸馏成一个会说话的分身</h1>
-        <p class="lead">回答问题、自由书写、导入聊天记录。攒够语料后交给你选的大模型，它会读完你写下的每一句话，学会你的语气、口头禅和脾气，然后用你的方式说话。</p>
+        <p class="lead">AI 扮演你的朋友、家人、同事、暧昧对象轮流来找你聊天，你像平时一样回就行；也可以答题、自由书写、导入真实的聊天记录。攒够语料后交给你选的大模型，它会读完你说过的每一句话，学会你的语气、口头禅和脾气，然后用你的方式说话。</p>
         <div class="hero-stats" id="heroStats"></div>
         <div class="row">
           <a class="btn on-dark" href="#collect" id="heroGo">开始答题</a>
@@ -69,13 +69,13 @@
     <div class="band soft">
       <h2 class="sec">怎么用</h2>
       <ol class="steps">
-        <li><b>答题</b><span>像平时打字那样回答：语气词、表情、错别字、敷衍的“嗯”，都比认真组织的句子更有用。</span></li>
+        <li><b>聊天</b><span>有人来找你：妈妈问你吃了没，朋友吐槽老板，网友发帖抬杠。像平时打字那样回：语气词、表情、错别字、敷衍的“嗯”，都比认真组织的句子更有用。</span></li>
         <li><b>配置 API</b><span>支持 OpenAI、Claude、Gemini、DeepSeek、Kimi、智谱、通义、豆包、硅基流动、OpenRouter、Ollama 和任意 OpenAI 兼容接口。</span></li>
         <li><b>蒸馏</b><span>模型读完全部回答，写出一份“人格说明书”。语料太多会自动分段分析再汇总。</span></li>
-        <li><b>对话和盲测</b><span>和你的分身聊天；或者让它和真实的你同题作答，看你自己能不能认出哪句是你写的。</span></li>
+        <li><b>分身和盲测</b><span>和你的分身聊天；或者让它和真实的你回同一句话，看你自己能不能认出哪句是你写的。</span></li>
       </ol>
       <p class="note" id="storeNote"></p>
-      <p class="note">只有在你点击蒸馏、对话、盲测或模型出题时，才会把需要的内容发给你选的模型。API Key 默认只在当前标签页有效，勾选“记住”才会存到本机。</p>
+      <p class="note">只有在聊天、蒸馏、和分身对话、盲测或模型出题时，才会把需要的内容发给你选的模型。API Key 默认只在当前标签页有效，勾选“记住”才会存到本机。</p>
     </div>
   </section>
 
@@ -92,12 +92,33 @@
       <div class="tube" aria-hidden="true"><div class="tube-fill" id="progBar"></div></div>
 
       <div class="tabs" role="tablist">
-        <button class="tab active" data-pane="qa" role="tab">答题</button>
+        <button class="tab" data-pane="talk" role="tab">聊天</button>
+        <button class="tab" data-pane="qa" role="tab">答题</button>
         <button class="tab" data-pane="free" role="tab">自由书写</button>
         <button class="tab" data-pane="import" role="tab">导入聊天记录</button>
       </div>
 
-      <div class="pane" id="pane-qa"><div id="qCard"></div></div>
+      <div class="pane hidden" id="pane-talk">
+        <div class="talk-head">
+          <div class="who"><span class="avatar" id="tkAv">…</span><div><b id="tkName">聊天</b><div class="muted small" id="tkSub"></div></div></div>
+          <div class="row">
+            <select id="tkWho" class="inp small" aria-label="和谁聊"></select>
+            <button class="btn small ghost" id="tkNext" type="button">换一个</button>
+          </div>
+        </div>
+        <details class="talk-me">
+          <summary>让 TA 们更懂你（可选）</summary>
+          <textarea id="tkProfile" class="inp" rows="3" placeholder="比如：大三学生，在成都，养了只橘猫，最近在追一部悬疑剧，周末爱睡懒觉"></textarea>
+          <p class="muted small">写一点你的基本情况，来找你的人就不会问错，比如你还在上学却问你“上班累不累”。只用来演戏，不会写进语料。</p>
+        </details>
+        <div class="chat talk-box" id="tkBox"></div>
+        <div class="composer" id="tkComposer">
+          <textarea id="tkIn" class="inp" rows="1" placeholder="回复…" enterkeyhint="send"></textarea>
+          <button class="btn" id="tkSend" type="button">发送</button>
+        </div>
+      </div>
+
+      <div class="pane hidden" id="pane-qa"><div id="qCard"></div></div>
 
       <div class="pane hidden" id="pane-free">
         <div class="card">
@@ -305,6 +326,7 @@
 <script src="js/store.js"></script>
 <script src="js/providers.js"></script>
 <script src="js/distill.js"></script>
+<script src="js/talk.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
