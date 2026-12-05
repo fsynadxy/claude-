@@ -3,7 +3,7 @@ extends CanvasLayer
 
 const Mats := preload("res://scripts/mats.gd")
 
-const HELP := "Tab 切换镜头（跟拍 / 巡游 / 自由）   1–6 时间：清晨 · 上午 · 正午 · 黄昏 · 蓝调 · 夜晚   [ ] 时间快慢   空格 暂停时间\nH 占位人偶   L 电影黑边   P 樱花飘落   G 全局光照 SDFGI   F11 全屏   F1 隐藏说明      自由镜头：按住右键转视角 · WASD 移动 · Q/E 升降 · Shift 加速"
+const HELP := "Tab 切换镜头（跟拍 / 巡游 / 自由）   1–6 时间：清晨 · 上午 · 正午 · 黄昏 · 蓝调 · 夜晚   [ ] 时间快慢   空格 暂停时间\nH 显示角色   L 电影黑边   P 樱花飘落   G 全局光照 SDFGI   F11 全屏   F1 隐藏说明      自由镜头：按住右键转视角 · WASD 移动 · Q/E 升降 · Shift 加速"
 
 var day_night: Node
 var _top: ColorRect

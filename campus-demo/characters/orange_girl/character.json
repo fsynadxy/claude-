@@ -1,0 +1,26 @@
+{
+ "character_px": 998,
+ "bottom_pad_px": 9,
+ "walk": {
+  "frames": [
+   "walk_00.png",
+   "walk_01.png",
+   "walk_02.png",
+   "walk_03.png",
+   "walk_04.png",
+   "walk_05.png",
+   "walk_06.png",
+   "walk_07.png"
+  ],
+  "anchor_x_px": 353.1,
+  "width_px": 651,
+  "frame_advance_px": 106.0
+ },
+ "idle": {
+  "frames": [
+   "idle_front.png"
+  ],
+  "anchor_x_px": 327.9,
+  "width_px": 585
+ }
+}

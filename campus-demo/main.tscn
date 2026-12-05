@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/camera_director.gd" id="5_director"]
 [ext_resource type="Script" path="res://scripts/effects.gd" id="6_effects"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="7_hud"]
+[ext_resource type="Script" path="res://scripts/sprite_character.gd" id="8_character"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -28,6 +29,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -166, 0.06, 0)
 script = ExtResource("4_walker")
 
 [node name="ModelSlot" type="Node3D" parent="Walker"]
+
+[node name="Character" type="AnimatedSprite3D" parent="Walker/ModelSlot"]
+script = ExtResource("8_character")
 
 [node name="CameraDirector" type="Node3D" parent="."]
 script = ExtResource("5_director")

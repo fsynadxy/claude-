@@ -3,10 +3,11 @@
 一个二次元风的校园小场景 demo。**所有建筑、树木和道具都是 GDScript 代码生成的**，
 不依赖任何外部模型和贴图，打开就能跑，改几个参数就能盖出不一样的学校。
 
-![黄昏的教学楼](docs/screenshots/01_building_golden.jpg)
+![黄昏，樱花大道上散步的女孩](docs/screenshots/09_girl_golden.jpg)
 
 | | |
 |---|---|
+| ![黄昏的教学楼](docs/screenshots/01_building_golden.jpg) | ![夜里路灯下](docs/screenshots/10_girl_night.jpg) |
 | ![清晨樱花大道](docs/screenshots/02_avenue_dawn.jpg) | ![夜晚](docs/screenshots/03_night.jpg) |
 | ![体育馆](docs/screenshots/04_gym_noon.jpg) | ![校门外](docs/screenshots/05_gate_morning.jpg) |
 | ![天台](docs/screenshots/06_rooftop.jpg) | ![俯瞰](docs/screenshots/07_aerial.jpg) |
@@ -31,7 +32,7 @@
 | `1`–`6` | 时间：清晨 / 上午 / 正午 / 黄昏 / 蓝调时刻 / 夜晚 |
 | `[` `]` | 时间流速减半 / 加倍（默认 20 秒 = 1 小时） |
 | `空格` | 暂停 / 继续时间 |
-| `H` | 显示 / 隐藏占位人偶 |
+| `H` | 显示 / 隐藏角色 |
 | `L` | 电影黑边 |
 | `P` | 樱花飘落 |
 | `G` | SDFGI 全局光照（更真实，也更吃显卡） |
@@ -67,26 +68,41 @@ campus-demo/
 │   ├── mats.gd               材质库（想换配色改这里）
 │   ├── day_night.gd          昼夜循环（关键帧表 + 天空/太阳/雾/灯光）
 │   ├── camera_director.gd    跟拍 / 巡游 / 自由 三种镜头
-│   ├── walker.gd             散步的占位人偶 + 角色模型插槽
+│   ├── walker.gd             散步路线 + 角色插槽（没有角色时显示占位人偶）
+│   ├── sprite_character.gd   2D 立绘角色：走路/待机动画、朝向镜像、步速同步
 │   ├── effects.gd            樱花瓣 / 萤火粒子
 │   ├── hud.gd                黑边、暗角、时间显示、提示文字
 │   └── build/
 │       ├── school.gd         教学楼、钟楼、连廊、体育馆
 │       ├── props.gd          路灯、长椅、车棚、贩卖机、电线杆、民居、花坛、泳池……
 │       └── trees.gd          程序化樱花树 / 绿树
-└── shaders/                  墙面、铺装、地面、树冠、铁丝网、天空、水面等着色器
+├── shaders/                  墙面、铺装、地面、树冠、铁丝网、天空、水面等着色器
+├── characters/orange_girl/   角色立绘：走路 8 帧 + 正面待机 + character.json
+└── tools/sprite_pipeline/    走路帧生成流程：步态参考图、提示词、抠图对齐脚本
 ```
 
-## 换成你自己的角色
+## 角色
 
-1. 准备一个人形角色。用 VRoid Studio 捏人导出 VRM 最省事。VRM 可以装
-   [godot-vrm](https://github.com/V-Sekai/godot-vrm) 插件直接导入（请选和你 Godot 版本匹配的插件版本），
-   也可以在 Blender 里转成 `.glb`。
-2. 把模型拖到 `main.tscn` 的 `Walker/ModelSlot` 节点下面。模型要面朝 +Z，脚底在 y = 0。
-   这样占位人偶会自动隐藏。
-3. 走路动画可以用 Mixamo 的 Walk / Idle。Godot 4 导入时，在“高级导入设置”里用 BoneMap
-   把骨骼重定向到人形骨架（SkeletonProfileHumanoid）。然后在 `walker.gd` 的 `_animate()` 里，
-   按 `moving` 切换播放 `walk` 和 `idle`。
+场景里散步的是一张 2D 立绘做成的“纸片人”（`characters/orange_girl/`）：
+
+- **侧面走路 8 帧**：用 Nano Banana 2.1 按程序生成的步态参考图逐格绘制，再抠图、对齐。
+  整套流程见 [`tools/sprite_pipeline/`](tools/sprite_pipeline/README.md)。
+- **正面待机 1 帧**：原始立绘抠图。走到路线尽头停下时，她会转过来面朝镜头。
+
+`scripts/sprite_character.gd` 负责播放：
+- 立绘始终朝向镜头，会接收场景光照、投出影子。
+- 按移动方向自动左右镜像。
+- 播放速度 = 走路速度 ÷ 每帧前进的距离，所以脚步不会打滑。
+
+**换成别的 2D 角色**：按 `tools/sprite_pipeline/README.md` 生成帧，放进 `characters/<名字>/`，
+写好 `character.json`，再把 `Walker/ModelSlot/Character` 节点的 `character_dir` 指过去。
+
+**换成 3D 模型**：删掉 `Character` 节点，把模型拖到 `Walker/ModelSlot` 下面
+（面朝 +Z、脚底在 y = 0）。VRoid 导出的 VRM 可以用
+[godot-vrm](https://github.com/V-Sekai/godot-vrm) 插件导入（请选和你 Godot 版本匹配的版本）。
+走路动画可以用 Mixamo 的 Walk / Idle，导入时用 BoneMap 重定向到人形骨架，
+再在 `walker.gd` 的 `_animate()` 里按 `moving` 切换动画。
+`ModelSlot` 下面一个节点都没有的时候，会显示水手服占位人偶。
 
 ## 想改造型
 

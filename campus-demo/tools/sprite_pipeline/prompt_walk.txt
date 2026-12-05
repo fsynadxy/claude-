@@ -1,0 +1,12 @@
+Image 1 is the character reference. Image 2 is a pose guide sprite sheet: 8 gray mannequins in a 2x4 grid showing a natural side-view walk cycle, facing right.
+
+Redraw image 2 as a finished game sprite sheet: replace every gray mannequin with the girl from image 1, matching each mannequin's pose EXACTLY:
+- the same cell, the same position inside the cell and the same size in every frame (her head where the mannequin head is, her boots where the mannequin feet are)
+- the same leg angles: when a mannequin leg is straight, her leg is straight (do not bend the knees); when it is bent, bend it the same amount. The same foot positions: which boot is on the ground, which is lifted, heel or toe touching the ground, in front of or behind the body
+- the same arm swing
+- the gray color of a mannequin limb is ONLY a depth hint: the darker gray leg/arm is her near (right) side, the lighter gray leg/arm is her far (left) side, partly hidden behind her skirt. Both of her legs look the same: pale skin, cream frilled ankle socks and cream lace-up boots. No stockings, no tights.
+- her knee-length skirt covers her thighs; only her knees, lower legs, socks and boots show below the frilled hem.
+
+She is in strict right-facing profile in every frame, we see her right side. Keep her design 100% identical in all 8 frames, exactly as in image 1: long wavy orange hair flowing down her back to her thighs, swaying slightly; her orange flower hair ornament with black ribbon and tassels is on the far (left) side of her head, so only the top petals of the flower peek above the top of her head in every frame; cream blouse with ruffled high collar, small black bow and orange flower brooch, puffy long sleeves with frilled cuffs; black sash with an orange flower and tassel; layered skirt with cream pleats, black and orange panels with small orange flower embroidery and a frilled hem; cream lace-up boots with brown laces and dark soles. Same soft pastel anime illustration style, line weight and colors as image 1. She is fully opaque.
+
+Background: plain pure white everywhere. Do NOT draw the light-gray ground lines of the guide, no shadows, no text, no numbers, no borders, no grid lines.

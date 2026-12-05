@@ -9,8 +9,8 @@ const MODE_NAMES := ["跟拍镜头", "巡游镜头", "自由镜头"]
 
 signal mode_changed(text: String)
 
-@export var track_distance := 8.6
-@export var track_height := 1.45
+@export var track_distance := 7.0
+@export var track_height := 1.3
 @export var track_fov := 36.0
 @export var shot_duration := 11.0
 
@@ -86,7 +86,7 @@ func _track(delta: float) -> void:
 	var w := walker.global_position
 	var md: Vector3 = walker.get("move_dir")
 	var desired := w + Vector3(md.x * 0.9, track_height, track_distance)
-	var look := w + Vector3(md.x * 1.4, 1.15, 0.0)
+	var look := w + Vector3(md.x * 1.2, 1.0, 0.0)
 	if _snap:
 		_pos = desired
 		_look = look
