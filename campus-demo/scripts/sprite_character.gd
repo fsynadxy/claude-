@@ -80,7 +80,13 @@ func _process(_delta: float) -> void:
 func _turn(toward_camera: bool) -> void:
 	var anim := "turn_r" if _right else "turn_l"
 	if not _meta.has(anim):
-		_state = State.IDLE if toward_camera else State.WALK
+		# 没有转身帧：直接切换
+		if toward_camera:
+			_state = State.IDLE
+			_play("idle")
+			speed_scale = 1.0
+		else:
+			_state = State.WALK
 		return
 	_anim = anim
 	speed_scale = turn_fps
