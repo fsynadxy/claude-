@@ -6,7 +6,20 @@
 > 秋灯祭前夜，一阵大风把古树上的「橘灯花」吹散了。帮小橘找回散落在小镇各处的 **8 朵橘灯花**，
 > 带到北边山丘上的古树前，点亮秋灯祭。
 
-![screenshot](docs/screenshots/04_plaza.png)
+![广场](docs/screenshots/04_plaza.jpg)
+
+▶ 演示视频：[`docs/demo.mp4`](docs/demo.mp4)（80 秒，Godot Movie Maker 直接录制）
+
+| | |
+| --- | --- |
+| ![标题](docs/screenshots/01_title.jpg) | ![开场对话](docs/screenshots/02_intro_dialogue.jpg) |
+| ![小桥与小溪](docs/screenshots/05_bridge.jpg) | ![南瓜田](docs/screenshots/06_farm.jpg) |
+| ![古树](docs/screenshots/09_old_tree.jpg) | ![房屋遮挡时自动半透明](docs/screenshots/07_inn.jpg) |
+| ![点亮古树，入夜](docs/screenshots/12_lanterns_dusk.jpg) | ![夜晚的广场](docs/screenshots/14_night_plaza.jpg) |
+
+Blender 里的模型（Cycles 预览）：
+
+![Blender 预览](docs/screenshots/blender_preview.png)
 
 ## 运行
 
@@ -24,6 +37,8 @@
 
 渲染器为 Forward+（Vulkan / D3D12 / Metal）。体积雾、SSAO、景深都比较吃显卡，
 低配机器可以在 `scripts/main.gd` 的 `_setup_environment()` 里关掉 `volumetric_fog_enabled`。
+
+> 注意：项目里关掉了 MSAA —— 开启 MSAA 时，Godot 的远景景深会把整个画面都糊掉（移轴效果失效）。
 
 ## 这个项目里有什么
 
@@ -64,6 +79,7 @@ hd2d-marigold/
 - **移轴镜头**：30° 窄视角 + 33° 俯角，`CameraAttributesPractical` 同时开远景和近景模糊，只有主角附近清晰，
   呈现“微缩模型”的感觉。
 - **光影**：低角度的夕阳方向光 + 柔和 PCSS 阴影、体积雾里的光束、SSAO、泛光（Screen 混合）、调色、暗角。
+- **遮挡处理**：主角走到房子或大树后面时，挡在镜头前的物体会自动变半透明。
 - **会动的世界**：树叶随风摆动的着色器、像素化的水面（深度泡沫、波光闪烁）、草丛实例化、
   落叶和光尘粒子、旋转的风车、烟囱炊烟、喷泉水花。
 
