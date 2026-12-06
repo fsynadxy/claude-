@@ -1,0 +1,35 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/world.gd" id="2_world"]
+[ext_resource type="PackedScene" path="res://assets/models/town.gltf" id="3_town"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="4_player"]
+[ext_resource type="Script" path="res://scripts/camera_rig.gd" id="5_rig"]
+[ext_resource type="Script" path="res://scripts/ui.gd" id="6_ui"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.5039, 0.4032, -0.7639, 0, 0.8844, 0.4668, 0.8638, -0.2352, 0.4456, 0, 20, 0)
+shadow_enabled = true
+
+[node name="World" type="Node3D" parent="."]
+script = ExtResource("2_world")
+
+[node name="Town" parent="World" instance=ExtResource("3_town")]
+
+[node name="Player" parent="." instance=ExtResource("4_player")]
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("5_rig")
+target_path = NodePath("../Player")
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+current = true
+fov = 30.0
+
+[node name="UI" type="CanvasLayer" parent="."]
+script = ExtResource("6_ui")

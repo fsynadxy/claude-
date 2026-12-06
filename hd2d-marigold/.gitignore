@@ -1,0 +1,7 @@
+# Godot cache / import artefacts (regenerated on first open)
+game/.godot/
+*.tmp
+# Python
+__pycache__/
+# Blender backups
+*.blend1

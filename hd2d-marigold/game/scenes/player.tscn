@@ -1,0 +1,132 @@
+[gd_scene load_steps=21 format=3]
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="0_player"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/right_0.png" id="1_right0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/right_1.png" id="2_right1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/right_2.png" id="3_right2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/right_3.png" id="4_right3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/right_4.png" id="5_right4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/right_5.png" id="6_right5"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/right_6.png" id="7_right6"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/right_7.png" id="8_right7"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/left_0.png" id="9_left0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/left_1.png" id="10_left1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/left_2.png" id="11_left2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/left_3.png" id="12_left3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/left_4.png" id="13_left4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/left_5.png" id="14_left5"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/left_6.png" id="15_left6"]
+[ext_resource type="Texture2D" path="res://assets/sprites/girl/left_7.png" id="16_left7"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fx/blob_shadow.png" id="99_shadow"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_girl"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_right0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2_right1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_right2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("4_right3")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5_right4")
+}, {
+"duration": 1.0,
+"texture": ExtResource("6_right5")
+}, {
+"duration": 1.0,
+"texture": ExtResource("7_right6")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8_right7")
+}],
+"loop": true,
+"name": &"walk_right",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("9_left0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10_left1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("11_left2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("12_left3")
+}, {
+"duration": 1.0,
+"texture": ExtResource("13_left4")
+}, {
+"duration": 1.0,
+"texture": ExtResource("14_left5")
+}, {
+"duration": 1.0,
+"texture": ExtResource("15_left6")
+}, {
+"duration": 1.0,
+"texture": ExtResource("16_left7")
+}],
+"loop": true,
+"name": &"walk_left",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("3_right2")
+}],
+"loop": true,
+"name": &"idle_right",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("11_left2")
+}],
+"loop": true,
+"name": &"idle_left",
+"speed": 1.0
+}]
+
+[sub_resource type="CapsuleShape3D" id="Capsule_player"]
+radius = 0.28
+height = 1.5
+
+[node name="Player" type="CharacterBody3D"]
+script = ExtResource("0_player")
+floor_snap_length = 0.45
+floor_max_angle = 0.872665
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+shape = SubResource("Capsule_player")
+
+[node name="Sprite" type="AnimatedSprite3D" parent="."]
+layers = 2
+cast_shadow = 1
+offset = Vector2(0, 54.25)
+pixel_size = 0.015
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+sprite_frames = SubResource("SpriteFrames_girl")
+animation = &"idle_right"
+autoplay = "idle_right"
+
+[node name="BlobShadow" type="Decal" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+size = Vector3(0.95, 1.2, 0.7)
+texture_albedo = ExtResource("99_shadow")
+modulate = Color(1, 1, 1, 0.85)
+upper_fade = 0.2
+lower_fade = 0.3
+cull_mask = 1048573
+
