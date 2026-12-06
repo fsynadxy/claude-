@@ -37,6 +37,9 @@ const HUBS := [
 	[Vector2(650.0, 1350.0), 320.0, 0.45],
 ]
 
+## 第一人称能走到的范围（再往外有空气墙）；这个范围里的楼、树、桥墩都有碰撞
+const WALK_RECT := Rect2(-950.0, -760.0, 1800.0, 1480.0)
+
 ## 高架铁路：贴着校园南墙外面东西向穿过整座城市
 const RAIL_Z := 34.5
 const RAIL_Y := 7.6
@@ -83,9 +86,14 @@ class Batch:
 var rng := RandomNumberGenerator.new()
 ## 留给 Blender 地标塔的地块（这些街区不生成普通楼）
 var reserved: Array[Rect2] = []
-var stats := {"buildings": 0, "cars": 0, "lamps": 0, "trees": 0}
+var stats := {"buildings": 0, "cars": 0, "lamps": 0, "trees": 0, "colliders": 0}
+## 生成碰撞（编辑器里不需要）
+var make_collision := true
 
 var _batches := {}
+## [Transform3D, Shape3D]
+var _colliders: Array = []
+var _walk_zone := WALK_RECT.grow(40.0)
 var _meshes := {}
 var _mats := {}
 var _root: Node3D
@@ -107,6 +115,7 @@ func build(seed_value := 7) -> Node3D:
 	_street_lamps()
 	_street_trees()
 	_flush()
+	_collision()
 	_mountains()
 	return _root
 
@@ -683,6 +692,8 @@ func _add_box(kind: String, fp: Rect2, y0: float, h: float, face: int, wall: Col
 	wall.a = bay
 	var cus := Color(float(style), fh, rng.randf() * 997.0, tint + (1.0 if shop else 0.0))
 	_batch(kind, c, detail).add(xf, wall, cus)
+	if y0 < 0.5 and not detail:
+		_add_box_collider(Vector3(c.x, y0, c.y), face * PI * 0.5, Vector3(w, h, dd))
 
 
 func _house(lot: Rect2, face: int) -> void:
@@ -823,6 +834,33 @@ func _tower(fp: Rect2, y0: float, H: float, hub: float) -> void:
 	stats["buildings"] += 1
 
 
+## 立在地上的楼：在可步行范围里就加一个盒子碰撞体（base 为底面中心）
+func _add_box_collider(base: Vector3, yaw: float, size: Vector3) -> void:
+	if not make_collision or not _walk_zone.has_point(Vector2(base.x, base.z)):
+		return
+	var shape := BoxShape3D.new()
+	shape.size = size
+	_colliders.append([Transform3D(Basis(Vector3.UP, yaw), base + Vector3(0, size.y * 0.5, 0)), shape])
+
+
+## 所有碰撞体放进一个静态刚体（不建几万个节点），再铺一块无限大的地面
+func _collision() -> void:
+	if not make_collision:
+		return
+	var body := StaticBody3D.new()
+	body.name = "CityCollision"
+	var ground := WorldBoundaryShape3D.new()
+	ground.plane = Plane(Vector3.UP, 0.0)
+	_colliders.append([Transform3D.IDENTITY, ground])
+	for c in _colliders:
+		var id := body.create_shape_owner(body)
+		body.shape_owner_add_shape(id, c[1])
+		body.shape_owner_set_transform(id, c[0])
+	stats["colliders"] = _colliders.size()
+	_colliders.clear()
+	_root.add_child(body)
+
+
 ## 楼顶杂物：电梯机房、水箱、空调外机、天线、航空障碍灯
 func _roof_stuff(fp: Rect2, top: float, face: int) -> void:
 	var w := fp.size.x
@@ -877,6 +915,11 @@ func _light(p: Vector3, col: Color, size: float, kind: int, phase: float) -> voi
 func _tree(p: Vector2, s: float) -> void:
 	if _blocked(Rect2(p - Vector2(2, 2), Vector2(4, 4))):
 		return
+	if make_collision and _walk_zone.has_point(p):
+		var trunk := CylinderShape3D.new()
+		trunk.radius = 0.2 * s
+		trunk.height = 3.0
+		_colliders.append([Transform3D(Basis.IDENTITY, Vector3(p.x, 1.5, p.y)), trunk])
 	var basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(s, s * rng.randf_range(0.9, 1.15), s))
 	var g := Color(rng.randf_range(0.2, 0.32), rng.randf_range(0.36, 0.5), rng.randf_range(0.12, 0.2))
 	_batch("tree", p).add(Transform3D(basis, Vector3(p.x, 0.0, p.y)), g, Color(0, 0, 0, 0))
@@ -984,6 +1027,7 @@ func _railway() -> void:
 		if not _over_road_x(x, 2.5):
 			kit.box(conc, Vector3(x, (y - 1.75) * 0.5, z), Vector3(1.7, y - 1.75, 2.4))
 			kit.box(conc, Vector3(x, y - 2.05, z), Vector3(2.2, 0.6, 8.8))
+			_add_box_collider(Vector3(x, 0.0, z), 0.0, Vector3(1.7, y - 1.75, 2.4))
 		x += 26.0
 	# 接触网立柱和横梁
 	x = -L + 20.0
@@ -995,6 +1039,17 @@ func _railway() -> void:
 		x += 50.0
 	for tz in [-2.0, 2.0]:
 		kit.box(Mats.m("wire"), Vector3(0, y + 5.55, z + tz), Vector3(2.0 * L, 0.03, 0.03))
+	# 桥面（只在能走到的范围里）：双击降落到高架上也能站住
+	if make_collision:
+		var x0 := WALK_RECT.position.x - 40.0
+		var x1 := WALK_RECT.end.x + 40.0
+		var deck := BoxShape3D.new()
+		deck.size = Vector3(x1 - x0, 1.6, 9.6)
+		_colliders.append([Transform3D(Basis.IDENTITY, Vector3((x0 + x1) * 0.5, y - 0.75, z)), deck])
+		for sz in [-1.0, 1.0]:
+			var wall := BoxShape3D.new()
+			wall.size = Vector3(x1 - x0, 1.2, 0.36)
+			_colliders.append([Transform3D(Basis.IDENTITY, Vector3((x0 + x1) * 0.5, y + 0.6, z + sz * 4.62)), wall])
 	var mi := kit.build("Railway")
 	mi.set_meta("collide", false)
 	_root.add_child(mi)

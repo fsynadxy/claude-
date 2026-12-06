@@ -6,6 +6,7 @@ var camera: Camera3D
 var day_night: Node
 var petals: GPUParticles3D
 var motes: GPUParticles3D
+var _petals_on := true
 
 
 func _ready() -> void:
@@ -16,6 +17,10 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	# 上帝视角飞得很高时，花瓣和萤火只会在半空里乱飘，先藏起来
+	var high := camera != null and camera.global_position.y > 45.0
+	petals.visible = _petals_on and not high
+	motes.visible = not high
 	if camera:
 		var fwd := -camera.global_basis.z
 		fwd.y = 0.0
@@ -29,12 +34,13 @@ func _process(_delta: float) -> void:
 
 
 func set_petals(on: bool) -> void:
+	_petals_on = on
 	petals.emitting = on
 	petals.visible = on
 
 
 func toggle_petals() -> void:
-	set_petals(not petals.visible)
+	set_petals(not _petals_on)
 
 
 func _make_petals() -> GPUParticles3D:

@@ -114,7 +114,7 @@ void shade(vec4 col, vec3 wp, vec3 scl, vec4 par, vec3 onrm, vec3 opos, vec2 fuv
 		vec3 roof = mix(vec3(0.46, 0.47, 0.46), vec3(0.38, 0.44, 0.42), step(0.55, hash12(vec2(seed, 3.0))));
 		roof *= 0.85 + 0.3 * n;
 		float rim = 1.0 - smoothstep(0.3, 0.45, edge);
-		alb = mix(roof, wall * 0.95, rim);
+		alb = mix(roof, wall * 0.95, rim) * mix(1.0, 0.5, night);
 		rough = 0.9;
 		spec = 0.3;
 		return;

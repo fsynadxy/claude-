@@ -3,15 +3,17 @@ extends CanvasLayer
 
 const Mats := preload("res://scripts/mats.gd")
 
-const HELP := "WASD / 方向键 走路   Shift 小跑   按住鼠标拖动 转视角   滚轮 远近   Q/E 转镜头   R 自动散步   Tab 切换镜头（第三人称 / 跟拍 / 巡游 / 自由）\n1–6 时间：清晨 · 上午 · 正午 · 黄昏 · 蓝调 · 夜晚   [ ] 时间快慢   空格 暂停时间   H 显示角色   L 电影黑边   P 樱花飘落   G SDFGI   F11 全屏   F1 隐藏说明"
+const HELP := "鼠标 看四周   WASD / 方向键 走路   Shift 跑   V 上帝视角 ↔ 第一人称   Tab 切换镜头（第一人称 / 上帝视角 / 巡游 / 自由飞行）   R 自动散步   Esc 释放鼠标\n1–6 时间：清晨 · 上午 · 正午 · 黄昏 · 蓝调 · 夜晚   [ ] 时间快慢   空格 暂停时间   T 移轴景深   L 电影黑边   P 樱花飘落   G SDFGI   F11 全屏   F1 隐藏说明"
 
 var day_night: Node
+var director: Node
 var _top: ColorRect
 var _bottom: ColorRect
 var _fade: ColorRect
 var _help: Label
 var _clock: Label
 var _toast: Label
+var _hint: Label
 var _toast_t := 0.0
 var _minimal := false
 
@@ -34,6 +36,8 @@ func _ready() -> void:
 	_help.label_settings.font_color = Color(1, 1, 1, 0.62)
 	_toast = _label(font, 26, HORIZONTAL_ALIGNMENT_CENTER, 0.1, 0.2)
 	_toast.modulate.a = 0.0
+	_hint = _label(font, 16, HORIZONTAL_ALIGNMENT_CENTER, 0.85, 0.9)
+	_hint.label_settings.font_color = Color(1, 1, 1, 0.75)
 	_fade = ColorRect.new()
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -47,6 +51,8 @@ func _process(delta: float) -> void:
 		var h := int(t)
 		var m := int((t - h) * 60.0)
 		_clock.text = "%02d:%02d   %s" % [h, m, day_night.period_name(t)]
+	if director and director.has_method("hint_text"):
+		_hint.text = "" if _minimal else director.hint_text()
 	_toast_t -= delta
 	_toast.modulate.a = clampf(_toast_t, 0.0, 1.0)
 	if _fade.color.a > 0.0:
@@ -81,6 +87,7 @@ func set_minimal(on: bool) -> void:
 	_help.visible = not on
 	_clock.visible = not on
 	_toast.visible = not on
+	_hint.visible = not on
 
 
 func _bar(top: float, bottom: float) -> ColorRect:

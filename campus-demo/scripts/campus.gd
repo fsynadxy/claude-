@@ -472,18 +472,20 @@ func _distant() -> void:
 	if not build_city:
 		return
 	var city := City.new()
+	city.make_collision = not Engine.is_editor_hint()
 	var t0 := Time.get_ticks_msec()
 	add_child(city.build(20261206))
-	print("城市生成：%d 栋楼、%d 辆车、%d 盏灯、%d 棵树，用时 %d ms" % [
-		city.stats["buildings"], city.stats["cars"], city.stats["lamps"], city.stats["trees"], Time.get_ticks_msec() - t0])
+	print("城市生成：%d 栋楼、%d 辆车、%d 盏灯、%d 棵树、%d 个碰撞体，用时 %d ms" % [
+		city.stats["buildings"], city.stats["cars"], city.stats["lamps"], city.stats["trees"],
+		city.stats["colliders"], Time.get_ticks_msec() - t0])
 
 
 # ---------------------------------------------------------------- 碰撞
 
 ## 不参与碰撞的材质：树叶、花、电线、旗子、钟面、远景
 const NO_COLLIDE := ["sakura", "leaf_green", "flower", "flower_bush", "wire", "flag", "clock", "hill", "lane_rope"]
-## 可活动范围（围墙外留出马路和民居小路），出了这个范围有空气墙
-const PLAY_AREA := Rect2(-268.0, -97.0, 386.0, 128.0)
+## 可活动范围：城市里一大块街区（见 city.gd 的 WALK_RECT），出了这个范围有空气墙
+const PLAY_AREA := City.WALK_RECT
 
 
 ## 给场景里的网格生成静态碰撞（按材质过滤），再围一圈空气墙
@@ -521,13 +523,16 @@ func _build_collision() -> void:
 	# 空气墙
 	var r := PLAY_AREA
 	var walls := [
-		[Vector3(r.position.x - 1.0, 5.0, r.get_center().y), Vector3(2.0, 10.0, r.size.y + 4.0)],
-		[Vector3(r.end.x + 1.0, 5.0, r.get_center().y), Vector3(2.0, 10.0, r.size.y + 4.0)],
-		[Vector3(r.get_center().x, 5.0, r.position.y - 1.0), Vector3(r.size.x + 4.0, 10.0, 2.0)],
-		[Vector3(r.get_center().x, 5.0, r.end.y + 1.0), Vector3(r.size.x + 4.0, 10.0, 2.0)],
+		[Vector3(r.position.x - 1.0, 50.0, r.get_center().y), Vector3(2.0, 100.0, r.size.y + 4.0)],
+		[Vector3(r.end.x + 1.0, 50.0, r.get_center().y), Vector3(2.0, 100.0, r.size.y + 4.0)],
+		[Vector3(r.get_center().x, 50.0, r.position.y - 1.0), Vector3(r.size.x + 4.0, 100.0, 2.0)],
+		[Vector3(r.get_center().x, 50.0, r.end.y + 1.0), Vector3(r.size.x + 4.0, 100.0, 2.0)],
 	]
 	var wall_body := StaticBody3D.new()
 	wall_body.name = "AirWalls"
+	# 空气墙单独放在第 2 层：只挡人，不挡上帝视角的鼠标射线
+	wall_body.collision_layer = 2
+	wall_body.collision_mask = 0
 	for w in walls:
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
