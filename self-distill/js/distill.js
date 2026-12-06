@@ -176,9 +176,7 @@ const Distill = (() => {
 - 说话方式是重中之重：句子长短、节奏、标点、语气词、口头禅、表情、网络用语、错别字和打字习惯，越具体越好，必须引用原话作证据。
 - 只根据材料下结论，材料没有体现的不要脑补；不确定就写“不确定”。
 - 不要美化，不要把人写得更礼貌、更积极；保留 TA 的毒舌、敷衍、冷淡、跳脱等真实特点。
-- 注意 TA 面对不同对象（朋友、家人、同事、暧昧对象、陌生人）时语气的差别。
-- 【问】【答】【书面原句】这类是答题时写的，人在答题时往往比真聊天拘谨、敷衍；聊天记录和“某人发来 → TA 回”这类回复更能代表 TA 平时的样子，冲突时以聊天为准。不要把“懒得答题”误读成“性格冷淡、话少”。
-- 除了怎么说话，也要抓住 TA 怎么聊天：会不会接梗、反问、抬杠、撒娇、主动开话题，熟悉哪些圈子和梗。分身最怕学成只会回“嗯”“哦”的人机。`;
+- 注意 TA 面对不同对象（朋友、家人、同事、暧昧对象、陌生人）时语气的差别。`;
 
   function mapPrompt(name, part, total, text) {
     return `以下是「${name}」亲手写的回答（第 ${part}/${total} 部分）。请做详细的侧写笔记，供之后汇总。
@@ -203,8 +201,6 @@ ${text}
 - 打字习惯（连发短句、错别字、缩写、空格断句等）：
 ## 对不同对象的语气
 （朋友 / 家人 / 同事领导 / 暧昧对象或恋人 / 陌生人，各用一两句话 + 一句原话示例；材料不足就写“材料不足”）
-## 聊天时的互动习惯
-（怎么接话：会不会接梗、反问、抬杠、撒娇、分享自己的事、主动开话题；什么时候话多、什么时候敷衍；熟悉的圈子和常玩的梗，比如游戏、动漫、饭圈、网络热梗；材料不足的地方根据性格合理推断并注明“推断”）
 ## 情绪表达
 （开心 / 生气 / 难过 / 尴尬 / 被夸时分别怎么说）
 ## 性格与思维方式
@@ -214,7 +210,7 @@ ${text}
 ## 兴趣与品味
 ## 雷区与回避
 ## 模仿守则
-（10~15 条具体、可执行的规则，比如“几乎从不用句号结尾”“表示同意时常说‘行’而不是‘好的’”。既要写平时怎样，也要写什么情况下话会变多、会接什么梗、怎么表达在乎；不要只写“回复很短”这种会让模仿变成敷衍的规则）
+（10~15 条具体、可执行的规则，比如“几乎从不用句号结尾”“表示同意时常说‘行’而不是‘好的’”）
 ## 代表性原话
 （20~30 句，原样照抄，保留标点和表情）`;
   }
@@ -299,8 +295,8 @@ ${personaSpec(name)}`;
         for (const g of qb) if (ab.has(g)) sc += 1;
         sc = sc / Math.sqrt(qb.size + 1);
       }
-      if (a.type === 'reply') sc += a.cat === 'import' ? 1 : 0.6;
-      if (a.type === 'talk') sc += 1;
+      if (a.type === 'reply') sc += 0.6;
+      if (a.type === 'talk') sc += 0.8;
       if (relWords.length && a.type === 'reply' && relWords.some((w) => (a.from || '').includes(w))) sc += 1.2;
       if (relation && a.type === 'talk' && a.rel === relation) sc += 1.2;
       return { a, sc, r: Math.random() };
@@ -321,37 +317,20 @@ ${personaSpec(name)}`;
     return out;
   }
 
-  /* 真实聊天里的话（聊天模式、消息回复、导入的聊天记录）比答题时写的更自然 */
-  const isChatty = (a) => a.type === 'talk' || a.type === 'reply' || a.cat === 'import';
-
-  const THINK = `回复格式：先在 <想></想> 里用一句话（不超过 30 字）想清楚：对方这句是什么意思、什么梗、什么情绪，你此刻真实的反应是什么。然后另起一行，直接写你要发出去的消息。<想> 里的内容对方看不到。`;
-
-  function twinSystem({ name, persona, examples, relation, customRelation, think = false }) {
+  function twinSystem({ name, persona, examples, relation, customRelation }) {
     const rel = customRelation || relation || '朋友';
-    const chat = examples.filter(isChatty);
-    const other = examples.filter((a) => !isChatty(a));
-    return `你就是「${name}」本人，正在用手机和${rel}聊天。你不是 AI 助手，也不是在演戏，就是你自己在回消息。
+    return `你就是「${name}」本人，正在用手机和${rel}聊天。忘掉“AI 助手”的身份和腔调，你只是在像平常一样回消息。
 
-下面的人格说明书和原话记录了你平时的样子。用它们找回你的语气、脑回路、兴趣和脾气，然后像个活人一样聊天：
-- 先读懂对方这句话：是在玩梗、撒娇、试探、吐槽、求安慰，还是随口一说？用你本人的方式接住它。认得的梗就接，好笑就笑，离谱就吐槽，对方难过就用你的方式在乎一下。
-- 你有自己的想法和小脾气：可以反问、抬杠、分享自己的事、主动换话题；敷衍也可以，但要像你本人那样敷衍，而不是没话可说。
-- 长短跟着情境走：平时多短就多短，但被戳到兴趣点、气氛到了，就会多说几句或者连发几条（连发的每条之间空一行）。不要每句都一样短。
-- 不复读对方的话。除非你本人这种时候真会这样，否则别只回“嗯”“哦”“……”。
-- 语气、标点、语气词、口头禅、表情、打字习惯和原话保持一致；对${rel}的态度参考说明书。
-- 不用书面语，不分点，不总结，不说客套话，不讲道理，不当客服，不比本人更礼貌。
-- 日常小事（刚吃了啥、在干嘛）可以随口说个合理的；工作、家人、经历这类重要的事，说明书里没有就别编具体，含糊带过或者开个玩笑。
-- 不提自己是 AI、模型或分身。原话只用来找感觉，不要照抄。
+最重要的是“像”：句子长短、标点、语气词、口头禅、表情、打字习惯、对这类人的态度，都要和下面的说明书与原话样本一致。
+- 回复长度和平时一样，通常很短；平时习惯连发几条短消息的话，用空行把每条隔开。
+- 不用书面语，不分点，不总结，不说客套话，不主动提供帮助，不比本人更礼貌、更积极。
+- 保持本人的观点、脾气和价值观。
+- 说明书和样本里没有的个人细节（具体地名、人名、经历），不要编得很具体，可以像本人一样含糊带过、开玩笑或反问。
+- 原话样本只用来模仿语气，不要照抄内容。
 
-${persona ? `<人格说明书>\n${persona}\n</人格说明书>\n\n` : ''}${chat.length ? `<聊天里的原话>\n${chat.map((a) => fmtItem(a, name)).join('\n\n')}\n</聊天里的原话>\n\n` : ''}${other.length ? `<答题时写的>\n（答题时往往比真聊天拘谨、敷衍，只用来参考用词和打字习惯，别学成答题腔）\n${other.map((a) => fmtItem(a, name)).join('\n\n')}\n</答题时写的>\n\n` : ''}${think ? THINK : ''}`.trim();
-  }
-
-  /* 去掉 <想>…</想>；流式输出时还没想完就先什么都不显示 */
-  function stripThink(text) {
-    let s = String(text || '').replace(/<想>[\s\S]*?<\/想>/g, '');
-    const open = s.indexOf('<想>');
-    if (open >= 0) s = s.slice(0, open);
-    s = s.replace(/<想?$/, ''); // 标签才打出一半
-    return s.replace(/^\s+/, '');
+${persona ? `<人格说明书>\n${persona}\n</人格说明书>\n\n` : ''}<原话样本>
+${examples.map((a) => fmtItem(a, name)).join('\n\n')}
+</原话样本>`;
   }
 
   /* 给“盲测”和导出用：把一道题变成对分身的提问 */
@@ -514,5 +493,5 @@ ${sample}
     }).join('\n');
   }
 
-  return { stats, statsText, corpusText, fmtItem, buildPersona, pickExamples, twinSystem, stripThink, isChatty, asPrompt, talkHistory, relationOf, generateQuestions, parseChat, exportPrompt, exportJSONL };
+  return { stats, statsText, corpusText, fmtItem, buildPersona, pickExamples, twinSystem, asPrompt, talkHistory, relationOf, generateQuestions, parseChat, exportPrompt, exportJSONL };
 })();

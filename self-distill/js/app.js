@@ -917,7 +917,6 @@
       S.persona = text.trim();
       ta.value = S.persona;
       S.personaAt = Date.now();
-      S.personaN = S.answers.length;
       S.personaModel = `${PROVIDERS[c.provider].name} · ${c.model}`;
       save();
       log('完成！');
@@ -976,12 +975,6 @@
     $('#twinName').textContent = name;
     $('#twinAvatar').textContent = firstChar(S.name || '我');
     $('#twinSub').textContent = !S.answers.length ? '还没有语料' : S.persona ? `说明书 + ${S.answers.length} 条原话` : `还没蒸馏，只靠 ${S.answers.length} 条原话模仿`;
-    const realN = S.answers.filter((a) => a.type === 'talk' || a.cat === 'import').length;
-    const tip = !S.answers.length ? ''
-      : realN < 30 ? `分身现在只见过你 ${realN} 条真实聊天，其余 ${S.answers.length - realN} 条是答题和书写。答题时人会比平时拘谨、敷衍，分身容易学成“人机”。去<a href="#collect">「聊天」</a>多聊几轮（50 轮以上更好），再回<a href="#distill">「蒸馏」</a>重新生成说明书，会像很多。`
-      : S.persona && S.personaN && S.answers.length >= S.personaN + 30 ? `上次蒸馏之后你又攒了 ${S.answers.length - S.personaN} 条语料，去<a href="#distill">「蒸馏」</a>重新生成一次说明书会更像。` : '';
-    $('#twinTip').innerHTML = tip;
-    $('#twinTip').classList.toggle('hidden', !tip);
     const sel = $('#relSel');
     if (!sel.options.length) sel.innerHTML = REL_OPTS.map((r) => `<option>${esc(r)}</option>`).join('');
     sel.value = REL_OPTS.includes(S.relation) ? S.relation : '好朋友';
@@ -1032,7 +1025,7 @@
     const recent = S.chat.filter((m) => m.role === 'user').slice(-3).map((m) => m.content).join(' ');
     const ra = relArgs();
     const examples = Distill.pickExamples(S.answers, { query: recent, relation: ra.relation, k: Number(S.settings.exampleK) || 40, maxChars: 9000 });
-    const system = Distill.twinSystem({ name: S.name || '我', persona: S.persona, examples, ...ra, think: true });
+    const system = Distill.twinSystem({ name: S.name || '我', persona: S.persona, examples, ...ra });
 
     chatCtl = new AbortController();
     $('#chatSend').classList.add('hidden');
@@ -1041,7 +1034,7 @@
     try {
       full = await LLM.chat(cfg(), {
         system, messages: S.chat.slice(-30), size: 'short', temperature: Number(S.settings.temperature), effort: 'low', signal: chatCtl.signal,
-        onDelta: (d, f) => { full = f; holder.innerHTML = twinBubbles(Distill.stripThink(f), true); window.scrollTo(0, document.body.scrollHeight); },
+        onDelta: (d, f) => { full = f; holder.innerHTML = twinBubbles(f, true); window.scrollTo(0, document.body.scrollHeight); },
       });
     } catch (e) {
       if (e.name !== 'AbortError') {
@@ -1052,10 +1045,9 @@
         toast('出错了：' + e.message, 6000);
       }
     }
-    const said = Distill.stripThink(full).trim();
-    if (said) {
-      S.chat.push({ role: 'assistant', content: said });
-      holder.innerHTML = twinBubbles(said);
+    if (full.trim()) {
+      S.chat.push({ role: 'assistant', content: full.trim() });
+      holder.innerHTML = twinBubbles(full.trim());
     } else if (S.chat[S.chat.length - 1]?.role === 'user' && holder.isConnected) {
       holder.remove();
     }
@@ -1129,10 +1121,10 @@
       const isTalk = item.type === 'talk' && item.scene;
       const pool = isTalk ? S.answers.filter((a) => a.scene !== item.scene) : S.answers; // 同一段聊天的其他回复不给分身看
       const examples = Distill.pickExamples(pool, { query: msg, relation, k: Number(S.settings.exampleK) || 40, maxChars: 9000, exclude: item.id });
-      const system = Distill.twinSystem({ name: S.name || '我', persona: S.persona, examples, relation, think: true });
+      const system = Distill.twinSystem({ name: S.name || '我', persona: S.persona, examples, relation });
       const messages = isTalk ? Distill.talkHistory(S.answers, item) : [{ role: 'user', content: msg }];
       let fake = await LLM.chat(cfg(), { system, messages, size: 'short', temperature: Number(S.settings.temperature), effort: 'low' });
-      fake = Distill.stripThink(fake).trim().replace(/\n\s*\n/g, '\n');
+      fake = fake.trim().replace(/\n\s*\n/g, '\n');
       if (!fake) throw new Error('分身没有作答');
       testCur.opts = shuffle([{ real: true, text: item.answer }, { real: false, text: fake }]);
     } catch (e) {
