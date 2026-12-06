@@ -105,8 +105,12 @@ func _setup() -> void:
 	for i in levels.size():
 		env.set_glow_level(i, levels[i])
 	# 距离雾（空气透视）+ 体积雾（光柱、灯晕）
+	# 用“按深度”的雾：近处校园干净，几公里外的城市和远山才慢慢淡进天色里
 	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 40.0
+	env.fog_depth_end = 8500.0
+	env.fog_depth_curve = 0.55
 	env.fog_aerial_perspective = 0.55
 	env.fog_sky_affect = 0.25
 	env.fog_sun_scatter = 0.25
@@ -276,9 +280,12 @@ func apply() -> void:
 		alt = cam.global_position.y
 	var fog_scale := clampf(1.25 - alt / 40.0, 0.3, 1.0)
 	env.fog_light_color = k["fog"]
-	env.fog_density = float(k["fog_d"]) * fog_scale
+	# 深度雾的 density 是最远处的雾量（0~1），由关键帧里的 fog_d 换算
+	env.fog_density = clampf(0.36 + float(k["fog_d"]) * 100.0, 0.0, 0.95)
 	env.volumetric_fog_albedo = k["vol"]
-	env.volumetric_fog_density = float(k["vol_d"]) * fog_scale
+	# 体积雾只管近处的光柱和灯晕；它算到 90 米为止，再远的东西会被整体蒙上一层，
+	# 所以密度压低，远处的空气感交给上面的深度雾
+	env.volumetric_fog_density = float(k["vol_d"]) * fog_scale * 0.32
 	env.adjustment_saturation = k["sat"]
 	env.glow_intensity = k["glow_i"]
 

@@ -17,6 +17,7 @@ const MeshKit := preload("res://scripts/mesh_kit.gd")
 const School := preload("res://scripts/build/school.gd")
 const Props := preload("res://scripts/build/props.gd")
 const Trees := preload("res://scripts/build/trees.gd")
+const City := preload("res://scripts/build/city.gd")
 
 const SCHOOL_NAME := "星见坂学园"
 ## Blender 建的精细模型（tools/blender/build_school.py 生成）
@@ -27,13 +28,15 @@ const NORTH_GLB := "res://models/north_building.glb"
 @export var use_blender_models := true
 @export var build_trees := true
 @export var build_town := true
+## 校园外的大都市（路网、几万栋楼、车流、远山）
+@export var build_city := true
 ## 在检查器里勾一下就会重新生成
 @export var regenerate := false:
 	set(v):
 		if v and is_inside_tree():
 			build()
 
-## 散步路线（给 Walker 用）
+## 自动散步的路线（给 Player 用）
 var route := PackedVector3Array()
 ## 所有夜间灯光（给 DayNight 控制）
 var lamp_lights: Array[OmniLight3D] = []
@@ -68,6 +71,8 @@ func build() -> void:
 		_trees()
 	_distant()
 	_route_and_shots()
+	if not Engine.is_editor_hint():
+		_build_collision()
 
 
 # ---------------------------------------------------------------- 工具
@@ -119,8 +124,12 @@ func _label(text: String, pos: Vector3, yaw: float, font_size: int, font: Font, 
 
 func _ground() -> void:
 	var kit := MeshKit.new()
-	var s := 900.0
-	kit.face(Mats.m("grass"), PackedVector3Array([Vector3(-s, 0, -s), Vector3(s, 0, -s), Vector3(s, 0, s), Vector3(-s, 0, s)]), Vector3.UP)
+	# 校园和小镇的草地（外面是城市地面，见 city.gd）
+	var h := City.HOLE
+	kit.face(Mats.m("grass"), PackedVector3Array([
+		Vector3(h.position.x, 0, h.position.y), Vector3(h.end.x, 0, h.position.y),
+		Vector3(h.end.x, 0, h.end.y), Vector3(h.position.x, 0, h.end.y),
+	]), Vector3.UP)
 	# 樱花大道（散步的主路）+ 路缘石
 	kit.box(Mats.m("paving"), Vector3(-26.5, 0.03, 0), Vector3(277.0, 0.06, 6.0), Color.WHITE, true)
 	for sz in [-1.0, 1.0]:
@@ -290,18 +299,23 @@ func _gate_and_street() -> void:
 	var walk := Mats.m("sidewalk")
 	var paint := Mats.m("paint")
 	var conc := Mats.m("concrete")
-	kit.box(asphalt, Vector3(-179.0, 0.015, 0.0), Vector3(18.0, 0.03, 420.0), Color.WHITE, true)
-	kit.box(walk, Vector3(-168.0, 0.03, 0.0), Vector3(4.0, 0.06, 420.0), Color.WHITE, true)
-	kit.box(walk, Vector3(-190.0, 0.03, 0.0), Vector3(4.0, 0.06, 420.0), Color.WHITE, true)
+	# 马路只铺到校园范围的南北两头，再往外是城市地面着色器画的同一条干道
+	var z0 := City.HOLE.position.y
+	var z1 := City.HOLE.end.y
+	var zc := (z0 + z1) * 0.5
+	var zl := z1 - z0
+	kit.box(asphalt, Vector3(-179.0, 0.015, zc), Vector3(18.0, 0.03, zl), Color.WHITE, true)
+	kit.box(walk, Vector3(-168.0, 0.03, zc), Vector3(4.0, 0.06, zl), Color.WHITE, true)
+	kit.box(walk, Vector3(-190.0, 0.03, zc), Vector3(4.0, 0.06, zl), Color.WHITE, true)
 	for sx in [-170.1, -187.9]:
-		kit.box(conc, Vector3(sx, 0.07, -106.5), Vector3(0.2, 0.14, 207.0))
-		kit.box(conc, Vector3(sx, 0.07, 106.5), Vector3(0.2, 0.14, 207.0))
+		kit.box(conc, Vector3(sx, 0.07, (z0 - 5.0) * 0.5), Vector3(0.2, 0.14, -z0 - 5.0))
+		kit.box(conc, Vector3(sx, 0.07, (z1 + 5.0) * 0.5), Vector3(0.2, 0.14, z1 - 5.0))
 	for i in 18:
 		kit.box(paint, Vector3(-187.0 + i * 0.95, 0.036, 0.0), Vector3(0.45, 0.012, 4.5))
 	for sx in [-187.2, -170.8]:
-		kit.box(paint, Vector3(sx, 0.034, 0.0), Vector3(0.15, 0.012, 420.0))
-	var zz := -207.0
-	while zz < 207.0:
+		kit.box(paint, Vector3(sx, 0.034, zc), Vector3(0.15, 0.012, zl))
+	var zz := z0 + 1.0
+	while zz < z1 - 1.0:
 		if absf(zz) > 6.0:
 			kit.box(paint, Vector3(-179.0, 0.034, zz), Vector3(0.15, 0.012, 3.0))
 		zz += 6.0
@@ -316,9 +330,9 @@ func _gate_and_street() -> void:
 	# 电线杆和电线（二次元街景的灵魂）
 	var pk := MeshKit.new()
 	var prev: Array = []
-	var zp := -205.0
+	var zp := -85.0
 	var idx := 0
-	while zp <= 210.0:
+	while zp <= 36.0:
 		var r := Props.power_pole(pk, Vector3(-190.9, 0.06, zp), 10.5, 0.0, _rng, idx % 2 == 0)
 		var wires: Array = r["wires"]
 		if not prev.is_empty():
@@ -351,8 +365,8 @@ func _town() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 404
 	# 马路西侧一排朝东的民居
-	var z := -170.0
-	while z < 170.0:
+	var z := -92.0
+	while z < 20.0:
 		if absf(z) < 11.0:
 			z = 11.0
 		Props.house(kit, Vector3(-200.0, 0.0, z + 4.0), PI * 0.5, rng)
@@ -455,37 +469,83 @@ func _trees() -> void:
 # ---------------------------------------------------------------- 远景
 
 func _distant() -> void:
-	var kit := MeshKit.new()
-	var city := Mats.m("city")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 99
-	for i in 80:
-		var ang := rng.randf_range(0.0, TAU)
-		var r := rng.randf_range(300.0, 520.0)
-		var p := Vector3(-40.0 + cos(ang) * r, 0.0, -30.0 + sin(ang) * r)
-		var sz := Vector3(rng.randf_range(14.0, 30.0), rng.randf_range(10.0, 36.0), rng.randf_range(14.0, 30.0))
-		kit.push_at(p, rng.randf() * TAU)
-		var tint := rng.randf_range(0.85, 1.08)
-		kit.box(city, Vector3(0, sz.y * 0.5, 0), sz, Color(tint, tint, tint * rng.randf_range(0.97, 1.03)), true)
-		kit.pop()
-	_add(kit, "DistantCity", false)
-	var hills := [
-		[Vector3(-250, -60, -720), Vector3(520, 190, 220)],
-		[Vector3(260, -70, -760), Vector3(600, 230, 240)],
-		[Vector3(-700, -60, -250), Vector3(240, 170, 520)],
-		[Vector3(720, -60, -200), Vector3(260, 160, 560)],
+	if not build_city:
+		return
+	var city := City.new()
+	var t0 := Time.get_ticks_msec()
+	add_child(city.build(20261206))
+	print("城市生成：%d 栋楼、%d 辆车、%d 盏灯、%d 棵树，用时 %d ms" % [
+		city.stats["buildings"], city.stats["cars"], city.stats["lamps"], city.stats["trees"], Time.get_ticks_msec() - t0])
+
+
+# ---------------------------------------------------------------- 碰撞
+
+## 不参与碰撞的材质：树叶、花、电线、旗子、钟面、远景
+const NO_COLLIDE := ["sakura", "leaf_green", "flower", "flower_bush", "wire", "flag", "clock", "hill", "lane_rope"]
+## 可活动范围（围墙外留出马路和民居小路），出了这个范围有空气墙
+const PLAY_AREA := Rect2(-268.0, -97.0, 386.0, 128.0)
+
+
+## 给场景里的网格生成静态碰撞（按材质过滤），再围一圈空气墙
+func _build_collision() -> void:
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(self, meshes)
+	for mi in meshes:
+		var faces := PackedVector3Array()
+		var mesh := mi.mesh
+		for i in mesh.get_surface_count():
+			var mat := mi.get_surface_override_material(i)
+			if mat == null:
+				mat = mesh.surface_get_material(i)
+			if mat and mat.resource_name in NO_COLLIDE:
+				continue
+			var arr := mesh.surface_get_arrays(i)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx = arr[Mesh.ARRAY_INDEX]
+			if idx is PackedInt32Array and not (idx as PackedInt32Array).is_empty():
+				for k in idx:
+					faces.push_back(verts[k])
+			else:
+				faces.append_array(verts)
+		if faces.is_empty():
+			continue
+		var shape := ConcavePolygonShape3D.new()
+		shape.backface_collision = true
+		shape.set_faces(faces)
+		var body := StaticBody3D.new()
+		body.name = "Collision"
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		body.add_child(cs)
+		mi.add_child(body)
+	# 空气墙
+	var r := PLAY_AREA
+	var walls := [
+		[Vector3(r.position.x - 1.0, 5.0, r.get_center().y), Vector3(2.0, 10.0, r.size.y + 4.0)],
+		[Vector3(r.end.x + 1.0, 5.0, r.get_center().y), Vector3(2.0, 10.0, r.size.y + 4.0)],
+		[Vector3(r.get_center().x, 5.0, r.position.y - 1.0), Vector3(r.size.x + 4.0, 10.0, 2.0)],
+		[Vector3(r.get_center().x, 5.0, r.end.y + 1.0), Vector3(r.size.x + 4.0, 10.0, 2.0)],
 	]
-	for h in hills:
-		var mi := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radial_segments = 32
-		sm.rings = 16
-		mi.mesh = sm
-		mi.material_override = Mats.m("hill")
-		mi.position = h[0]
-		mi.scale = h[1]
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+	var wall_body := StaticBody3D.new()
+	wall_body.name = "AirWalls"
+	for w in walls:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = w[1]
+		cs.shape = bs
+		cs.position = w[0]
+		wall_body.add_child(cs)
+	add_child(wall_body)
+
+
+func _collect_meshes(n: Node, out: Array[MeshInstance3D]) -> void:
+	if not n.get_meta("collide", true):
+		return
+	var mi := n as MeshInstance3D
+	if mi and mi.mesh is ArrayMesh and mi.visible and mi.get_meta("collide", true):
+		out.append(mi)
+	for c in n.get_children():
+		_collect_meshes(c, out)
 
 
 # ---------------------------------------------------------------- 路线和机位
@@ -504,4 +564,8 @@ func _route_and_shots() -> void:
 		{"name": "泳池", "from": Vector3(38, 4.2, 4.0), "to": Vector3(50, 4.4, 4.5), "look_from": Vector3(48, 1.0, 18.0), "look_to": Vector3(56, 1.0, 18.0), "fov": 55.0},
 		{"name": "校门外", "from": Vector3(-177, 1.6, -10.0), "to": Vector3(-178, 1.6, -5.0), "look_from": Vector3(-166, 1.9, 2.0), "look_to": Vector3(-166, 1.9, 0.5), "fov": 50.0},
 		{"name": "俯瞰", "from": Vector3(-130, 58, 75), "to": Vector3(50, 58, 75), "look_from": Vector3(-50, 0.0, -30.0), "look_to": Vector3(30, 0.0, -30.0), "fov": 48.0},
+		{"name": "天台远眺", "from": Vector3(2, 18.3, -27.5), "to": Vector3(16, 18.6, -27.5), "look_from": Vector3(-200, 90.0, -1200.0), "look_to": Vector3(-60, 95.0, -1200.0), "fov": 50.0},
+		{"name": "高架电车", "from": Vector3(28, 13.0, -14.0), "to": Vector3(52, 13.0, -14.0), "look_from": Vector3(20, 6.0, 60.0), "look_to": Vector3(45, 6.0, 60.0), "fov": 52.0},
+		{"name": "大街", "from": Vector3(-174, 1.7, -60.0), "to": Vector3(-176, 1.9, -82.0), "look_from": Vector3(-180, 40.0, -1100.0), "look_to": Vector3(-200, 50.0, -1100.0), "fov": 48.0},
+		{"name": "城市上空", "from": Vector3(-500, 170, 400), "to": Vector3(-200, 190, 380), "look_from": Vector3(-150, 60.0, -900.0), "look_to": Vector3(50, 70.0, -900.0), "fov": 50.0},
 	]

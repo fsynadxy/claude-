@@ -18,6 +18,7 @@ const CITY := "res://shaders/city.gdshader"
 const FLAG := "res://shaders/flag.gdshader"
 const FLOWERBED := "res://shaders/flowerbed.gdshader"
 const WATER := "res://shaders/water.gdshader"
+const BUILDING := "res://shaders/building.gdshader"
 
 static var _cache := {}
 ## 夜里会亮的材质：Material -> [类别, 白天发光强度, 夜间发光强度]
@@ -135,6 +136,15 @@ static func _clear_glass() -> StandardMaterial3D:
 
 static func _ground(a: Color, b: Color, c: Color, scale: float, speckle: float, rough := 0.95) -> ShaderMaterial:
 	return _sh(GROUND, {"color_a": a, "color_b": b, "color_c": c, "scale": scale, "speckle": speckle, "roughness_value": rough})
+
+
+## 地标塔的玻璃幕墙：用城市楼宇着色器的 UV 模式（窗格、夜里亮灯都和普通楼一致）
+static func _landmark_glass(wall: Color, tint: float, seed_value: float, style := 3, floor_h := 4.0, bay := 0.04) -> ShaderMaterial:
+	return _night_shader(BUILDING, {
+		"use_uv": true,
+		"uv_params": Vector4(float(style), floor_h, seed_value, tint),
+		"uv_wall": Color(wall.r, wall.g, wall.b, bay),
+	})
 
 
 static func _night_shader(path: String, params := {}) -> ShaderMaterial:
