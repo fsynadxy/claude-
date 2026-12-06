@@ -36,6 +36,7 @@ static func m(id: String) -> Material:
 	if mat == null:
 		push_warning("未知材质：%s" % id)
 		mat = _std(Color.MAGENTA)
+	mat.resource_name = id
 	_cache[id] = mat
 	return mat
 
@@ -47,6 +48,7 @@ static func has(id: String) -> bool:
 	var mat: Material = _make(id)
 	if mat == null:
 		return false
+	mat.resource_name = id
 	_cache[id] = mat
 	return true
 
