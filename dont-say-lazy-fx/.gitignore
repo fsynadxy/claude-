@@ -1,3 +1,7 @@
 *.mp4
-*_bg.png
+*.ass
+*.gray
 __pycache__/
+# 含完整歌词的文件只留在本地
+lyrics_raw.txt
+lyrics_timed.txt
