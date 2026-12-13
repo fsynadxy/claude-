@@ -64,6 +64,8 @@ class PetService : Service() {
             running = true
             instance = this
             announceUpdate()
+            // alarms lost to a force stop come back; ones that went by meanwhile are said now
+            Reminders.restore(this)
         }
         return START_STICKY
     }

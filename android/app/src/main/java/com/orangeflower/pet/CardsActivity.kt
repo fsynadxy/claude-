@@ -30,8 +30,16 @@ class CardsActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
 
+    /** The card waiting for a place to be saved to. */
+    private var exporting: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        exporting = savedInstanceState?.getString(STATE_EXPORT)
+        window.statusBarColor = paper
+        window.navigationBarColor = paper
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(24))
@@ -57,7 +65,7 @@ class CardsActivity : Activity() {
         actions.addView(pillButton("导入角色卡文件") { pickFile() }, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(actions, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
         root.addView(TextView(this).apply {
-            text = "支持 SillyTavern / TavernAI 格式的角色卡：.json 文件，或内嵌角色数据的 .png 图片。"
+            text = "支持 SillyTavern / TavernAI 格式的角色卡：.json 文件，或内嵌角色数据的 .png 图片。导出的卡也是这个格式（.json），可以发给朋友导入。"
             textSize = 12f
             setTextColor(muted)
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
@@ -68,6 +76,24 @@ class CardsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         renderList()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        exporting?.let { outState.putString(STATE_EXPORT, it) }
+    }
+
+    private fun export(card: Card) {
+        exporting = card.id
+        val name = card.name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_").take(40).ifBlank { "角色卡" } + ".json"
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+            .putExtra(Intent.EXTRA_TITLE, name)
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, REQ_EXPORT)
+        } catch (e: Exception) {
+            Toast.makeText(this, "这台手机上没有可以保存文件的地方", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun pillButton(label: String, onClick: () -> Unit) = Button(this).apply {
@@ -113,6 +139,7 @@ class CardsActivity : Activity() {
                 setTextColor(muted)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
             val btns = LinearLayout(this).apply { gravity = Gravity.END }
+            btns.addView(textButton("导出") { export(card) })
             btns.addView(textButton(if (card.builtin) "复制并编辑" else "编辑") { edit(card) })
             if (!card.builtin) btns.addView(textButton("删除") { confirmDelete(card) })
             row.addView(btns, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -201,6 +228,19 @@ class CardsActivity : Activity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
+        if (requestCode == REQ_EXPORT) {
+            val card = exporting?.let { id -> CardStore.all(this).firstOrNull { it.id == id } }
+            exporting = null
+            if (resultCode != RESULT_OK || uri == null || card == null) return
+            try {
+                (contentResolver.openOutputStream(uri, "w") ?: throw IllegalStateException("打不开保存位置"))
+                    .use { it.write(CardImport.export(card).toByteArray(Charsets.UTF_8)) }
+                Toast.makeText(this, "已导出「${card.name}」", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "导出失败：${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if (requestCode != REQ_IMPORT || resultCode != RESULT_OK || uri == null) return
         try {
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("读不到文件")
@@ -216,5 +256,7 @@ class CardsActivity : Activity() {
 
     companion object {
         private const val REQ_IMPORT = 7
+        private const val REQ_EXPORT = 8
+        private const val STATE_EXPORT = "exporting"
     }
 }

@@ -65,6 +65,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Reminders.restore(this)
         window.statusBarColor = paper
         window.navigationBarColor = paper
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
@@ -439,6 +440,7 @@ class MainActivity : Activity() {
                 "· 输入框右边的 ⤢ 可以打开完整的聊天记录，＋ 开新话题，🎤 说话输入（要先在“语音包”里下载识别模型）",
                 "· 聊天窗口里点 🖼 可以发图片给她（模型要支持识图；不支持的话她会直说没看到）",
                 "· 你说过的重要的事（生日、喜好、忌口……）她会记下来，聊天窗口的“记忆”里可以看、加、删",
+                "· 跟她说“明早8点提醒我吃药”，到点手机会通知，她也会在屏幕上说出来",
                 "· 长按：摸摸头，摸久了会害羞；摸头、戳、甩她都会由模型按角色性格回应",
                 "· 她的表情会跟着回复内容变化（开心、害羞、生气、委屈、惊讶、思考）",
                 "· 拖动：把她拎起来，松手会掉下去；使劲晃会晕",

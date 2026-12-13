@@ -49,6 +49,12 @@ class ChatActivity : Activity() {
     private var waitingSid: String? = null
     private val waiting get() = waitingSid != null
     private var pending: TextView? = null
+    /** The reply on its way replaces her last one (so that one is hidden meanwhile). */
+    private var replacingLast = false
+    /** "Retry" or "another answer" under the last message. */
+    private var followUp: View? = null
+    /** Why asking again failed, shown above the follow-up until the next message. */
+    private var againError: String? = null
     /** A picture picked for the next message (stored name in ChatImages). */
     private var pendingImage: String? = null
     /** The conversation waiting for a place to be saved to (see [exportSession]). */
@@ -240,8 +246,10 @@ class ChatActivity : Activity() {
     }
 
     private fun reload() {
+        val was = if (::card.isInitialized) card.id + "/" + sessionId else ""
         card = CardStore.active(this)
         sessionId = ChatStore.currentId(this, card.id)
+        if (was != card.id + "/" + sessionId) againError = null
         history = ChatStore.load(this, card.id, sessionId)
         render()
     }
@@ -304,7 +312,12 @@ class ChatActivity : Activity() {
         if (history.isEmpty() && card.greeting.isNotBlank()) {
             addBubble(card.greeting.replace("{{user}}", ChatConfig.userName(this)), mine = false)
         }
-        history.forEach {
+        var prevAt = 0L
+        val now = System.currentTimeMillis()
+        val shown = if (replacingLast && waitingSid == sessionId && history.lastOrNull()?.role == "assistant") history.dropLast(1) else history
+        shown.forEach {
+            if (it.at > 0 && (prevAt == 0L || it.at - prevAt > TIME_GAP)) addTimeLabel(it.at, now)
+            if (it.at > 0) prevAt = it.at
             when {
                 it.role == "user" && it.content.startsWith(ACTION_PREFIX) ->
                     addBubble("（你" + it.content.removePrefix(ACTION_PREFIX) + "）", mine = true, note = true)
@@ -318,7 +331,59 @@ class ChatActivity : Activity() {
             }
         }
         if (waitingSid == sessionId) pending = addBubble("……", mine = false, note = true)
+        againError?.let { addNote(it) }
+        addFollowUp()
         scrollToEnd()
+    }
+
+    /** Under the last message: send it again when it got no reply, or ask her for another answer. */
+    private fun addFollowUp() {
+        followUp?.let { list.removeView(it) }
+        followUp = null
+        if (waiting || !ChatConfig.isReady(this)) return
+        val last = history.lastOrNull() ?: return
+        val (label, replace) = when {
+            last.role == "user" && ChatClient.canRetry(last) -> "没有收到回复 · 重试" to false
+            last.role == "assistant" && history.size >= 2 && ChatClient.canRetry(history[history.size - 2]) -> "重新回答" to true
+            else -> return
+        }
+        followUp = TextView(this).apply {
+            text = label
+            textSize = 12f
+            setTextColor(accent)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            contentDescription = if (replace) "让她重新回答上一句" else "重新发送没有收到回复的消息"
+            setOnClickListener { askAgain(replace) }
+        }
+        list.addView(followUp, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            gravity = if (replace) Gravity.START else Gravity.END
+        })
+    }
+
+    private fun askAgain(replace: Boolean) {
+        if (waiting) return
+        val cardNow = card
+        val sid = ChatClient.again(this, cardNow, replace) { result ->
+            val sameView = !isDestroyed && card.id == cardNow.id && sessionId == waitingSid
+            waitingSid = null
+            replacingLast = false
+            result.onSuccess { reply -> PetService.speak(reply.text) }
+                .onFailure { PetService.speak("……好像没连上。") }
+            if (!isDestroyed) {
+                sendButton.isEnabled = true
+                if (sameView) {
+                    againError = result.exceptionOrNull()?.let { "没连上：${ChatClient.explain(it)}" }
+                    history = ChatStore.load(this, cardNow.id, sessionId)
+                    render()
+                }
+            }
+        } ?: return
+        waitingSid = sid
+        replacingLast = replace
+        againError = null
+        sendButton.isEnabled = false
+        PetService.thinking()
+        render()
     }
 
     private fun addBubble(text: String, mine: Boolean, note: Boolean = false): TextView {
@@ -386,6 +451,16 @@ class ChatActivity : Activity() {
             .show()
     }
 
+    /** When the following messages were said, after a pause. */
+    private fun addTimeLabel(at: Long, now: Long) {
+        list.addView(TextView(this).apply {
+            text = TimeWords.stamp(at, now)
+            textSize = 11f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12); bottomMargin = dp(2) })
+    }
+
     /** A small remark under her reply, e.g. that the model could not see the picture. */
     private fun addNote(text: String) {
         list.addView(TextView(this).apply {
@@ -407,7 +482,13 @@ class ChatActivity : Activity() {
             return
         }
         input.setText("")
+        followUp?.let { list.removeView(it) }
+        followUp = null
+        againError = null
         val cardNow = card
+        val now = System.currentTimeMillis()
+        val lastAt = history.lastOrNull { it.at > 0 }?.at ?: 0L
+        if (lastAt == 0L || now - lastAt > TIME_GAP) addTimeLabel(now, now)
         if (image != null) {
             setPendingImage(null)
             addPicture(image, text)
@@ -442,6 +523,10 @@ class ChatActivity : Activity() {
             }
             if (!isDestroyed) {
                 sendButton.isEnabled = true
+                if (sameView) {
+                    history = ChatStore.load(app, cardNow.id, sessionId)
+                    addFollowUp()
+                }
                 scrollToEnd()
             }
         }
@@ -617,6 +702,44 @@ class ChatActivity : Activity() {
 
         fun fill() {
             box.removeAllViews()
+            val now = System.currentTimeMillis()
+            // reminders she promised (for every character: they are about the user)
+            val reminders = Reminders.list(this).filter { it.at > now }
+            if (reminders.isNotEmpty()) {
+                box.addView(TextView(this).apply {
+                    text = "到点提醒"
+                    textSize = 13f
+                    setTextColor(muted)
+                    setPadding(dp(4), dp(6), dp(4), dp(2))
+                })
+                reminders.forEach { r ->
+                    val row = LinearLayout(this).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(12), dp(8), dp(4), dp(8))
+                        background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.parseColor("#F3EADF")) }
+                    }
+                    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    col.addView(TextView(this).apply { text = "⏰ " + r.text; textSize = 14f; setTextColor(ink) })
+                    col.addView(TextView(this).apply {
+                        text = TimeWords.stamp(r.at, now) + if (r.who.isNotBlank() && r.who != card.name) " · ${r.who}定的" else ""
+                        textSize = 11f
+                        setTextColor(muted)
+                    })
+                    row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    row.addView(TextView(this).apply {
+                        text = "×"
+                        textSize = 20f
+                        setTextColor(muted)
+                        gravity = Gravity.CENTER
+                        contentDescription = "取消这个提醒"
+                        setOnClickListener { Reminders.remove(this@ChatActivity, r.id); fill() }
+                    }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                    box.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+                }
+                box.addView(hint(if (Reminders.exact(this)) "到点时手机会通知，她在屏幕上的话也会说出来。有的手机要允许 Clau娘 自启动、在后台运行，提醒才准时。"
+                    else "到点时手机会通知，她在屏幕上的话也会说出来。系统没允许准点闹钟，可能会晚几分钟。"))
+                box.addView(View(this), LinearLayout.LayoutParams(MATCH_PARENT, dp(10)))
+            }
             val on = Memories.enabled(this)
             box.addView(Switch(this).apply {
                 text = "让她记下重要的事"
@@ -630,13 +753,13 @@ class ChatActivity : Activity() {
             if (list.isEmpty()) {
                 box.addView(hint("还没有记下什么。聊天时说到你的生日、喜好、忌口、重要的安排，她会自己记下来；也可以点“添加一条”。"))
             }
-            val now = System.currentTimeMillis()
             for (i in list.indices.reversed()) {
                 val m = list[i]
                 val row = LinearLayout(this).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(12), dp(8), dp(4), dp(8))
                     background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(myBubble) }
+                    setOnClickListener { editMemory(i, m.text.replace("{{user}}", user)) { fill() } }
                 }
                 val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 col.addView(TextView(this).apply { text = m.text.replace("{{user}}", user); textSize = 14f; setTextColor(ink) })
@@ -670,7 +793,8 @@ class ChatActivity : Activity() {
                         .show()
                 }
             })
-            box.addView(hint("每个角色各记各的，最多 ${Memories.MAX} 条，满了会忘掉最早的。记忆只存在这台手机上，聊天时会和对话一起发给模型服务商。"))
+            box.addView(hint("想让她到点提醒你，直接在聊天里说，比如“明早8点提醒我吃药”。" +
+                "点一条记忆可以修改。每个角色各记各的，最多 ${Memories.MAX} 条，满了会忘掉最早的。记忆只存在这台手机上，聊天时会和对话一起发给模型服务商。"))
         }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { addMemory { fill() } }
@@ -697,8 +821,26 @@ class ChatActivity : Activity() {
             .setView(FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(field) })
             .setPositiveButton("记住") { _, _ ->
                 // "我…" is about the user, not about her
-                val t = field.text.toString().trim().let { if (it.startsWith("我") && !it.startsWith("我们")) "{{user}}" + it.drop(1) else it }
+                val t = Memories.fromUser(field.text.toString(), ChatConfig.userName(this))
                 if (Memories.add(this, card.id, t) == null && t.isNotEmpty()) Toast.makeText(this, "她已经记得这件事了", Toast.LENGTH_SHORT).show()
+                after()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun editMemory(index: Int, shown: String, after: () -> Unit) {
+        val field = EditText(this).apply {
+            setText(shown)
+            setSingleLine(false)
+            maxLines = 3
+            setSelection(text.length)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("改一下这条记忆")
+            .setView(FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(field) })
+            .setPositiveButton("好") { _, _ ->
+                Memories.update(this, card.id, index, Memories.fromUser(field.text.toString(), ChatConfig.userName(this)))
                 after()
             }
             .setNegativeButton("取消", null)
@@ -734,6 +876,8 @@ class ChatActivity : Activity() {
         private const val REQ_VOICE = 21
         private const val REQ_IMAGE = 22
         private const val REQ_EXPORT = 23
+        /** A pause longer than this gets a time label in the chat. */
+        private const val TIME_GAP = 30 * 60_000L
         private const val STATE_EXPORT = "export_sid"
         /** Characters that still go through a share intent comfortably. */
         private const val SHARE_LIMIT = 100_000

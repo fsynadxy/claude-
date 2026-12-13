@@ -46,6 +46,21 @@ class ParsingTest {
         assertTrue(v2.persona.contains("calm") && v2.persona.contains("library"))
     }
 
+    @Test fun exportedCardsComeBackUnchanged() {
+        for (card in listOf(CardStore.builtin, CardStore.claudette, Card("x", "小雨", "你是{{char}}……\n【性格】温柔", "喵，{{user}}"))) {
+            val json = CardImport.export(card)
+            val back = CardImport.parse(json.toByteArray())
+            assertEquals(card.name, back.name)
+            assertEquals(card.persona, back.persona)
+            assertEquals(card.greeting, back.greeting)
+            // and other apps see a normal v2 card
+            val data = org.json.JSONObject(json).getJSONObject("data")
+            assertEquals("chara_card_v2", org.json.JSONObject(json).getString("spec"))
+            assertEquals(card.persona, data.getString("description"))
+            assertEquals(card.greeting, data.getString("first_mes"))
+        }
+    }
+
     @Test fun importsCardEmbeddedInPng() {
         val json = """{"spec":"chara_card_v2","data":{"name":"PNG卡","description":"藏在图片里"}}"""
         val text = "chara".toByteArray() + byteArrayOf(0) + Base64.getEncoder().encode(json.toByteArray())

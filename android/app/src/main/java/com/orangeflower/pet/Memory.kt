@@ -59,6 +59,39 @@ object Memories {
         return gone.map { it.text }
     }
 
+    /**
+     * Rewrites the entry at [index] (keeping when it was noted). An empty [text] removes it; text that
+     * another entry already says just drops this one. Returns false if nothing changed.
+     */
+    fun update(c: Context, cardId: String, index: Int, text: String): Boolean {
+        val list = list(c, cardId).toMutableList()
+        if (index !in list.indices) return false
+        val t = tidy(text)
+        val key = norm(t)
+        if (key.isEmpty()) {
+            list.removeAt(index)
+        } else {
+            if (t == list[index].text) return false
+            val others = list.filterIndexed { i, _ -> i != index }
+            if (others.any { norm(it.text).contains(key) }) list.removeAt(index)
+            else list[index] = list[index].copy(text = t)
+        }
+        write(c, cardId, list)
+        return true
+    }
+
+    /**
+     * What the user typed about themselves, as stored: "我…" and the name the list shows for them
+     * ([shownName], "你" when none is set) become {{user}}, so the memory still fits if they change
+     * what she calls them, and "你" never ends up meaning her.
+     */
+    fun fromUser(text: String, shownName: String): String {
+        var t = text.trim()
+        if (t.startsWith("我") && !t.startsWith("我们")) t = "{{user}}" + t.drop(1)
+        if (shownName.isNotBlank()) t = t.replace(shownName, "{{user}}")
+        return t
+    }
+
     fun removeAt(c: Context, cardId: String, index: Int) {
         val list = list(c, cardId).toMutableList()
         if (index in list.indices) {
@@ -72,15 +105,17 @@ object Memories {
     // ------------------------------------------------------------------ talking to the model
 
     /** The part of the system prompt about memory ("" when switched off). */
-    fun prompt(c: Context, cardId: String): String {
+    fun prompt(c: Context, cardId: String, now: Long = System.currentTimeMillis()): String {
         if (!enabled(c)) return ""
         val list = list(c, cardId)
         val known = if (list.isEmpty()) "你还没有记下任何关于{{user}}的事。"
-            else "你记得的关于{{user}}的事（你以前记下的，或{{user}}让你记住的）：\n" + list.joinToString("\n") { "- " + it.text }
+            else "你记得的关于{{user}}的事（你以前记下的，或{{user}}让你记住的；括号里是记下的日期）：\n" +
+                list.joinToString("\n") { "- " + it.text + if (it.at > 0) "（${TimeWords.date(it.at, now)}）" else "" }
         return "【记忆】$known\n" +
             "这些事自然地用上就好，不用每次都提。" +
             "如果{{user}}说了关于自己的、以后值得记住的事（比如生日、喜好、忌口、身边的人、重要的安排），或者明确让你记住什么，" +
             "就在回复的最后另起一行，写【记住】再加一句简短的陈述，例如：【记住】{{user}}不吃香菜。" +
+            "说到时间的，把“明天”“下周三”这类说法换成具体日期再记。" +
             "一次最多写一条；琐碎的事、上面已经记得的事不要写。{{user}}让你忘掉某件事时，另起一行写【忘掉】再加那件事。" +
             "这一行不会显示给{{user}}看。"
     }

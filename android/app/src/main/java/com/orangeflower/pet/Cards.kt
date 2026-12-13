@@ -147,6 +147,10 @@ object CardImport {
         val json = if (isPng(bytes)) JSONObject(pngCardJson(bytes)) else JSONObject(String(bytes, Charsets.UTF_8).trimStart('\uFEFF'))
         val data = json.optJSONObject("data") ?: json
         val name = data.optString("name").ifBlank { data.optString("char_name") }.ifBlank { "未命名角色" }
+        // a card exported from this app comes back exactly as it was
+        data.optJSONObject("extensions")?.optJSONObject(EXT)?.optString("persona")?.takeIf { it.isNotBlank() }?.let { persona ->
+            return Card(id = "", name = name, persona = persona, greeting = data.optString("first_mes"))
+        }
         val sections = listOf(
             data.optString("system_prompt"),
             "你将扮演「{{char}}」，与{{user}}对话。",
@@ -162,6 +166,31 @@ object CardImport {
     }
 
     private fun labeled(label: String, text: String) = if (text.isBlank()) "" else "【$label】\n$text"
+
+    private const val EXT = "clauniang"
+
+    /**
+     * A card as a SillyTavern-style character card (chara_card_v2 JSON): other apps read the
+     * description and greeting, and this app reads its own copy back unchanged.
+     */
+    fun export(card: Card): String {
+        val data = JSONObject()
+            .put("name", card.name)
+            .put("description", card.persona)
+            .put("personality", "")
+            .put("scenario", "")
+            .put("first_mes", card.greeting)
+            .put("mes_example", "")
+            .put("creator_notes", "从 Clau娘 导出")
+            .put("system_prompt", "")
+            .put("post_history_instructions", "")
+            .put("alternate_greetings", JSONArray())
+            .put("tags", JSONArray())
+            .put("creator", "")
+            .put("character_version", "")
+            .put("extensions", JSONObject().put(EXT, JSONObject().put("persona", card.persona)))
+        return JSONObject().put("spec", "chara_card_v2").put("spec_version", "2.0").put("data", data).toString(2)
+    }
 
     private fun isPng(b: ByteArray) =
         b.size > 8 && b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte() && b[2] == 'N'.code.toByte() && b[3] == 'G'.code.toByte()

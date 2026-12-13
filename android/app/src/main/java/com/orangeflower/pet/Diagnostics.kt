@@ -50,6 +50,14 @@ object Diagnostics {
     fun report(c: Context): String {
         val sb = StringBuilder()
         sb.append("Clau娘 ${appVersion(c)} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}\n")
+        // what decides whether reminders reach the user
+        val notifications = try {
+            c.getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled() == true
+        } catch (_: Throwable) {
+            false
+        }
+        val pending = Reminders.list(c).count { it.at > System.currentTimeMillis() }
+        sb.append("通知：${if (notifications) "开" else "关"} · 准点提醒：${if (Reminders.exact(c)) "可以" else "不可以（可能晚几分钟）"} · 待提醒 $pending 个\n")
         if (Build.VERSION.SDK_INT >= 30) {
             val am = c.getSystemService(ActivityManager::class.java)
             val exits = try {

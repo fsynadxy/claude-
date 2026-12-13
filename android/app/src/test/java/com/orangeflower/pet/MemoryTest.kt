@@ -24,6 +24,27 @@ import java.nio.file.Files
 class MemoriesTest {
     private val c = FakeContext(Files.createTempDirectory("memory").toFile())
 
+    @Test fun editingKeepsTheDateAndMergesRepeats() {
+        Memories.add(c, "k", "{{user}}的生日是下周三", now = 1000L)
+        Memories.add(c, "k", "{{user}}不吃香菜", now = 2000L)
+        assertTrue(Memories.update(c, "k", 0, "{{user}}的生日是12月16日"))
+        assertEquals(Memory("{{user}}的生日是12月16日", 1000L), Memories.list(c, "k")[0])
+        assertFalse(Memories.update(c, "k", 0, "{{user}}的生日是12月16日"))   // unchanged
+        // saying what the other one says drops this one
+        assertTrue(Memories.update(c, "k", 0, "{{user}}不吃香菜"))
+        assertEquals(listOf("{{user}}不吃香菜"), Memories.list(c, "k").map { it.text })
+        // emptied: removed
+        assertTrue(Memories.update(c, "k", 0, "  "))
+        assertTrue(Memories.list(c, "k").isEmpty())
+    }
+
+    @Test fun whatTheUserTypesIsAboutThem() {
+        assertEquals("{{user}}对猫过敏", Memories.fromUser("我对猫过敏", "你"))
+        assertEquals("我们周末去爬山", Memories.fromUser("我们周末去爬山", "你"))
+        assertEquals("{{user}}的生日是3月5日", Memories.fromUser("你的生日是3月5日", "你"))
+        assertEquals("{{user}}养了一只猫", Memories.fromUser("小明养了一只猫", "小明"))
+    }
+
     @Test fun memoryLinesAreTakenOutOfTheReply() {
         val ex = Memories.extract("【开心】好，我记住啦。\n【记住】小明不吃香菜。")
         assertEquals("【开心】好，我记住啦。", ex.text)

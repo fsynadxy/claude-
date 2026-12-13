@@ -108,11 +108,26 @@ class PetController(private val context: Context, private val wm: WindowManager)
         override fun doFrame(frameTimeNanos: Long) {
             if (!running) return
             val now = SystemClock.uptimeMillis()
-            val dt = ((now - lastTick) / 1000f).coerceIn(0f, 0.1f)
-            lastTick = now
-            update(dt)
+            if (now - lastTick >= minFrameGap()) {
+                val dt = ((now - lastTick) / 1000f).coerceIn(0f, 0.1f)
+                lastTick = now
+                update(dt)
+            }
             Choreographer.getInstance().postFrameCallback(this)
         }
+    }
+
+    /**
+     * Milliseconds between redraws. Standing, sitting, reading or asleep she is redrawn about 30 times
+     * a second (20 asleep) rather than at the screen's full rate, so a high-refresh screen can slow down
+     * and the battery lasts longer; moving, falling or under a finger she gets every frame. (The gaps are
+     * a little under 1/30 s and 1/20 s so that frames arriving a hair early still count.)
+     */
+    private fun minFrameGap(): Long = when {
+        touching -> 0L
+        state == State.SLEEP -> 45L
+        state == State.IDLE || state == State.SIT || state == State.ACT || state == State.HANG -> 30L
+        else -> 0L
     }
 
     // keyboard dodging ("zero-gear takeoff")

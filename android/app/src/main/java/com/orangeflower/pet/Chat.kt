@@ -125,9 +125,10 @@ object ChatConfig {
 
 /**
  * One chat message. [image] names a picture the user sent (in files/chat_images); [note] is a
- * remark the app shows under a reply, such as "the model could not see the picture".
+ * remark the app shows under a reply, such as "the model could not see the picture". [at] is when
+ * it was said (0 for messages kept before 1.6).
  */
-data class Msg(val role: String, val content: String, val image: String? = null, val note: String? = null)
+data class Msg(val role: String, val content: String, val image: String? = null, val note: String? = null, val at: Long = 0)
 
 /** User messages that come with a picture start with this. */
 const val IMAGE_PREFIX = "【图片】"
@@ -145,7 +146,9 @@ data class Reply(
     /** What she asked to remember or forget (taken out of [text]); see [Memories]. */
     val remember: List<String> = emptyList(),
     val forget: List<String> = emptyList(),
-    /** Lines like "她记下了：…", once [ChatClient.ask] has applied them. */
+    /** Reminders she set or cancelled (taken out of [text]); see [Reminders]. */
+    val reminders: Reminders.Extracted? = null,
+    /** Lines like "她记下了：…" or "⏰ 12月14日 8:00 提醒你：…", once [ChatClient.ask] has applied them. */
     val memoryNotes: List<String> = emptyList(),
 )
 
@@ -258,7 +261,7 @@ object ChatStore {
         MutableList(arr.length()) { i ->
             val o = arr.getJSONObject(i)
             Msg(o.getString("role"), o.getString("content"),
-                o.optString("image").ifBlank { null }, o.optString("note").ifBlank { null })
+                o.optString("image").ifBlank { null }, o.optString("note").ifBlank { null }, o.optLong("at", 0L))
         }
     } catch (e: Exception) {
         mutableListOf()
@@ -286,6 +289,7 @@ object ChatStore {
             val o = JSONObject().put("role", m.role).put("content", m.content)
             m.image?.let { o.put("image", it) }
             m.note?.let { o.put("note", it) }
+            if (m.at > 0) o.put("at", m.at)
             arr.put(o)
         }
         prefs(c).edit().putString(msgKey(cardId, sid), arr.toString()).apply()
@@ -358,13 +362,16 @@ object ChatStore {
     ): String = buildString {
         fun names(t: String) = t.replace("{{user}}", userName).replace("{{char}}", charName)
         append("$charName · $title\n")
-        append("导出于 " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(now)) + "\n")
+        append("导出于 " + TimeWords.full(now) + "\n")
+        var prevAt = 0L
         for (m in load(c, cardId, sid)) {
             val who = when (m.role) {
                 "user" -> userName
                 "assistant" -> charName
                 else -> continue
             }
+            if (m.at > 0 && (prevAt == 0L || m.at - prevAt > 30 * 60_000L)) append("\n—— ${TimeWords.full(m.at)} ——\n")
+            if (m.at > 0) prevAt = m.at
             val text = names(if (m.role == "assistant") Emotion.strip(m.content) else m.content).trim()
             append("\n$who：")
             if (m.image != null) append(if (text.isEmpty()) "[图片]" else "[图片] ")
@@ -405,10 +412,12 @@ object ChatClient {
             "\n当{{user}}的消息以【图片】开头时，表示{{user}}给你发了一张图片，后面是{{user}}说的话（也可能没有）。看清图片再回应。" +
             "如果这条消息里其实没有附带图片，或者你看不到图片的内容，就照实说你没看到，不要猜测或编造图片里有什么。"
 
-    fun systemPrompt(c: Context, card: Card): String {
+    /** [lastAt]: when the message before the newest one was said (0 if not known). */
+    fun systemPrompt(c: Context, card: Card, now: Long = System.currentTimeMillis(), lastAt: Long = 0L): String {
         val user = ChatConfig.userName(c)
-        val memory = Memories.prompt(c, card.id)
-        return (card.persona.trim() + "\n\n" + PET_NOTE + if (memory.isEmpty()) "" else "\n\n" + memory)
+        val memory = Memories.prompt(c, card.id, now)
+        return (card.persona.trim() + "\n\n" + PET_NOTE + "\n\n" + TimeWords.promptNote(now, lastAt) +
+            (if (memory.isEmpty()) "" else "\n\n" + memory) + "\n\n" + Reminders.prompt(c, now))
             .replace("{{char}}", card.name)
             .replace("{{user}}", user)
     }
@@ -425,19 +434,40 @@ object ChatClient {
         val app = c.applicationContext
         val sid = ChatStore.currentId(app, card.id)
         val history = ChatStore.load(app, card.id, sid)
-        history.add(Msg("user", userText, image = imageFile))
+        history.add(Msg("user", userText, image = imageFile, at = System.currentTimeMillis()))
         ChatStore.save(app, card.id, history, sid)
-        send(app, card, history, image) { result ->
-            val final = result.map { reply ->
-                val notes = Memories.apply(app, card.id, Memories.Extracted(reply.text, reply.remember, reply.forget))
-                val h = ChatStore.load(app, card.id, sid)
-                val note = (listOfNotNull(if (reply.imageDropped) NOTE_NO_VISION else null) + notes).joinToString("\n").ifEmpty { null }
-                h.add(Msg("assistant", reply.text, note = note))
-                ChatStore.save(app, card.id, h, sid)
-                reply.copy(memoryNotes = notes)
-            }
-            done(final)
-        }
+        send(app, card, history, image) { result -> done(result.map { keep(app, card, sid, it, replacing = null) }) }
+        return sid
+    }
+
+    /** Applies what she asked to remember and stores her reply (in place of [replacing], if that is still the last one). */
+    private fun keep(app: Context, card: Card, sid: String, reply: Reply, replacing: Msg?): Reply {
+        val notes = Memories.apply(app, card.id, Memories.Extracted(reply.text, reply.remember, reply.forget)) +
+            (reply.reminders?.let { Reminders.apply(app, card.name, it) } ?: emptyList())
+        val h = ChatStore.load(app, card.id, sid)
+        if (replacing != null && h.lastOrNull() == replacing) h.removeAt(h.lastIndex)
+        val note = (listOfNotNull(if (reply.imageDropped) NOTE_NO_VISION else null) + notes).joinToString("\n").ifEmpty { null }
+        h.add(Msg("assistant", reply.text, note = note, at = System.currentTimeMillis()))
+        ChatStore.save(app, card.id, h, sid)
+        return reply.copy(memoryNotes = notes)
+    }
+
+    /** Whether a message the user sent can be sent again as it is (a screenshot is not kept, a poke is not worth repeating). */
+    fun canRetry(m: Msg) = m.role == "user" && !m.content.startsWith(ACTION_PREFIX) && !m.content.startsWith("【识图】")
+
+    /**
+     * Asks again in the current conversation without adding a message: for the user's last message
+     * that got no reply, or with [replace] for a new answer instead of her last reply (which stays
+     * if this fails). Returns the conversation's id, or null when there is nothing to ask again.
+     */
+    fun again(c: Context, card: Card, replace: Boolean, done: (Result<Reply>) -> Unit): String? {
+        val app = c.applicationContext
+        val sid = ChatStore.currentId(app, card.id)
+        val history = ChatStore.load(app, card.id, sid)
+        val old = if (replace) history.lastOrNull()?.takeIf { it.role == "assistant" } ?: return null else null
+        val ask = if (old != null) history.dropLast(1) else history
+        if (ask.isEmpty() || !canRetry(ask.last())) return null
+        send(app, card, ask) { result -> done(result.map { keep(app, card, sid, it, replacing = old) }) }
         return sid
     }
 
@@ -445,14 +475,16 @@ object ChatClient {
     fun send(c: Context, card: Card, history: List<Msg>, image: String? = null, done: (Result<Reply>) -> Unit) {
         val app = c.applicationContext
         val ep = ChatConfig.endpoint(app)
-        val system = systemPrompt(app, card)
+        val lastAt = history.dropLast(1).lastOrNull { it.at > 0 }?.at ?: 0L
+        val system = systemPrompt(app, card, lastAt = lastAt)
         val recent = history.takeLast(16)
         pool.execute {
             val result = runCatching { request(ep, system, recent, image) { name -> ChatImages.base64(app, name) } }
                 .map { reply ->
-                    // memory lines never reach the bubble, the voice or the stored chat
+                    // memory and reminder lines never reach the bubble, the voice or the stored chat
                     val ex = Memories.extract(reply.text)
-                    reply.copy(text = ex.text, remember = ex.remember, forget = ex.forget)
+                    val rx = Reminders.extract(ex.text)
+                    reply.copy(text = rx.text, remember = ex.remember, forget = ex.forget, reminders = rx)
                 }
             result.getOrNull()?.fixedBase?.let { fixed ->
                 if (ChatConfig.endpoint(app).base == ep.base) ChatConfig.setCustomBase(app, fixed)
@@ -578,7 +610,7 @@ object ChatClient {
         }
         val body = JSONObject()
             .put("model", model)
-            .put("max_tokens", 600)
+            .put("max_tokens", 1024)
             .put("system", system)
             .put("messages", msgs)
         val headers = mutableMapOf("anthropic-version" to "2023-06-01")
@@ -592,7 +624,8 @@ object ChatClient {
             val part = content.optJSONObject(i) ?: continue
             if (part.optString("type") == "text") sb.append(part.optString("text"))
         }
-        return clean(sb.toString()).ifEmpty { throw IllegalStateException("她没有说话（空回复）") }
+        val text = clean(sb.toString()).ifEmpty { throw IllegalStateException("她没有说话（空回复）") }
+        return if (json.optString("stop_reason") == "max_tokens") cutOff(text) else text
     }
 
     private fun openAi(base: String, model: String, key: String, system: String, turns: List<Turn>): String {
@@ -612,7 +645,7 @@ object ChatClient {
         // OpenAI's newer models only accept max_completion_tokens; most compatible APIs use max_tokens
         val official = base.contains("api.openai.com")
         fun body(newParam: Boolean) = JSONObject().put("model", model).put("messages", msgs).put("stream", false)
-            .put(if (newParam) "max_completion_tokens" else "max_tokens", if (newParam) 2000 else 800)
+            .put(if (newParam) "max_completion_tokens" else "max_tokens", if (newParam) 4000 else 1200)
         val bearer = key.ifEmpty { null }
         val json = try {
             post(url, body(official), emptyMap(), bearer)
@@ -626,7 +659,7 @@ object ChatClient {
         val choice = choices.optJSONObject(0) ?: throw ApiError(200, errorText(json))
         val message = choice.optJSONObject("message") ?: JSONObject()
         val text = clean(contentText(message.opt("content")))
-        if (text.isNotEmpty()) return text
+        if (text.isNotEmpty()) return if (choice.optString("finish_reason") == "length") cutOff(text) else text
         if (choice.optString("finish_reason") == "content_filter") throw IllegalStateException("回复被服务商的内容审核拦下了")
         val thought = contentText(message.opt("reasoning_content")).ifBlank { contentText(message.opt("reasoning")) }
         if (thought.isNotBlank()) throw IllegalStateException("她想了半天没说出口：推理把字数用完了，换个不带深度思考的模型试试")
@@ -643,6 +676,9 @@ object ChatClient {
     }
 
     /** Some models put their reasoning into the reply between <think> tags; she only says the rest. */
+    /** A reply that ran out of room ends mid-sentence; say so instead of leaving it hanging. */
+    internal fun cutOff(text: String) = text.trimEnd().trimEnd('…', '.', '。').trimEnd() + "……（太长了，没说完）"
+
     internal fun clean(text: String) = text
         .replace(Regex("<(think|thinking)>[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE), "")
         .replace(Regex("^\\s*<(think|thinking)>[\\s\\S]*", RegexOption.IGNORE_CASE), "")
@@ -655,7 +691,7 @@ object ChatClient {
             conn.requestMethod = "POST"
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 20_000
-            conn.readTimeout = 90_000
+            conn.readTimeout = 180_000   // models that think first can take a while
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("Accept", "application/json")

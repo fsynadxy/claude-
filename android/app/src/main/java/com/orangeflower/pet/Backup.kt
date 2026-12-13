@@ -24,7 +24,7 @@ object Backup {
     const val APP = "ClauNiang"
     const val FORMAT = 1
     /** Preference files that belong in a backup ("updates" is about this phone only). */
-    private val PREFS = listOf("pet", "chat", "history", "cards", "memory")
+    private val PREFS = listOf("pet", "chat", "history", "cards", "memory", "reminders")
     /** Folders below files/ that go along; restoring adds to them rather than wiping them. */
     private val DIRS = listOf("chat_images", "skins")
     private const val MAX_FILES = 20_000
@@ -173,6 +173,8 @@ object Backup {
         val manifest = try { JSONObject(File(dir, "backup.json").readText()) } catch (e: Exception) { throw Problem("没有准备好的备份，请重新选择文件") }
         val withKeys = manifest.optBoolean("keys")
         val prefs = manifest.optJSONObject("prefs") ?: JSONObject()
+        // the alarms belong to the list being replaced
+        Reminders.cancelAlarms(c)
         for (name in PREFS) {
             val values = prefs.optJSONObject(name) ?: continue
             val sp = c.getSharedPreferences(name, Context.MODE_PRIVATE)
@@ -209,6 +211,7 @@ object Backup {
             }
         }
         dir.deleteRecursively()
+        Reminders.restore(c)
     }
 
     // ------------------------------------------------------------------ describing

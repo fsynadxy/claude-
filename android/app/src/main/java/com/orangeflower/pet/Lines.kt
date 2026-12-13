@@ -73,8 +73,14 @@ object Lines {
         listOf("光着脚走来走去，好舒服。", "……这朵花送你。")), chatterClaudette)
     val takeoff get() = byCard(listOf("起飞！", "键盘给你～", "让开让开！", "零档起飞！"), listOf("起飞。", "键盘给你。", "让开让开。"))
     val chatOpen get() = byCard(listOf("嗯，想聊什么？", "我在听。", "说吧。"), listOf("说。", "嗯，你说。", "我听着呢。"))
-    val rest get() = byCard(listOf("坐太久啦，起来走走吧。", "眼睛也要休息一下哦。", "该喝口水了。"),
-        listOf("坐太久了，起来动动。", "该喝水了。", "眼睛歇会儿。"))
+    val rest get() = if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) in 0..4) late else
+        byCard(listOf("坐太久啦，起来走走吧。", "眼睛也要休息一下哦。", "该喝口水了。"),
+            listOf("坐太久了，起来动动。", "该喝水了。", "眼睛歇会儿。"))
+    private val late get() = byCard(listOf("已经很晚了，早点睡吧。", "夜深了……明天再继续好不好？", "熬夜对身体不好哦。"),
+        listOf("几点了还不睡。", "睡觉。明天再说。", "我都困了，你也睡吧。"))
+
+    /** Said when a reminder goes off (with an expression tag, as a reply would have). */
+    fun reminder(what: String) = if (blunt()) "【平静】喂，到点了：$what" else "【开心】提醒你一下：$what"
 
     fun pick(list: List<String>): String = list[Random.nextInt(list.size)]
 }
