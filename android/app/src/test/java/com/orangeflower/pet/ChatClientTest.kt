@@ -210,6 +210,46 @@ class ChatClientTest {
         assertEquals(listOf("a-model", "b-model"), ChatClient.modelsAt(ChatConfig.FORMAT_OPENAI, "$root/v1", "k"))
         assertEquals("Bearer k", seen.last().headers["authorization"])
     }
+
+    @Test fun modelListLeavesOutModelsThatCannotChat() {
+        val ids = listOf("models/gemini-3.8-flash", "models/text-embedding-004", "gpt-5.5", "tts-1", "whisper-1", "dall-e-3",
+            "gpt-image-1", "omni-moderation-latest", "gpt-4o-realtime-preview", "deepseek-chat")
+        answer = { Triple(200, emptyMap(), JSONObject().put("data", org.json.JSONArray(ids.map { JSONObject().put("id", it) })).toString()) }
+        assertEquals(listOf("deepseek-chat", "gemini-3.8-flash", "gpt-5.5"), ChatClient.modelsAt(ChatConfig.FORMAT_OPENAI, root, "k"))
+        // a list of nothing but such models is shown as it is
+        answer = { Triple(200, emptyMap(), "{\"data\":[{\"id\":\"nomic-embed-text\"}]}") }
+        assertEquals(listOf("nomic-embed-text"), ChatClient.modelsAt(ChatConfig.FORMAT_OPENAI, root, "k"))
+    }
+
+    @Test fun anthropicModelListUsesTheSameHeadersAsChat() {
+        answer = { Triple(200, emptyMap(), "{\"data\":[{\"id\":\"claude-x\"}]}") }
+        ChatClient.modelsAt(ChatConfig.FORMAT_ANTHROPIC, "$root/v1", "k")
+        assertEquals("k", seen.last().headers["x-api-key"])
+        assertEquals("Bearer k", seen.last().headers["authorization"])   // gateways take either
+        assertEquals("2023-06-01", seen.last().headers["anthropic-version"])
+    }
+
+    @Test fun retiredModelsAreExplained() {
+        val gone = listOf(
+            ApiError(404, "model: claude-3-opus-20240229"),
+            ApiError(404, "The model `gpt-4-0314` does not exist or you do not have access to it."),
+            ApiError(404, "models/gemini-1.0-pro is not found for API version v1beta, or is not supported for generateContent."),
+            ApiError(400, "Model Not Exist"),
+            ApiError(400, "The model `llama3-70b-8192` has been decommissioned and is no longer supported."),
+            ApiError(404, "model \"llama3\" not found, try pulling it first"),
+            ApiError(503, "当前分组 default 下对于模型 gpt-9 无可用渠道"),
+            ApiError(400, "无效的模型名称"),
+        )
+        for (e in gone) assertTrue(e.detail, ChatClient.explain(e).contains("查询可用的模型"))
+        val other = listOf(
+            ApiError(400, "This model's maximum context length is 8192 tokens."),
+            ApiError(400, "该模型不支持图片输入"),
+            ApiError(401, "invalid model access key"),
+            ApiError(500, "internal error"),
+            ApiError(404, "<html>model not found</html>", notJson = true),
+        )
+        for (e in other) assertFalse(e.detail, ChatClient.explain(e).contains("查询可用的模型"))
+    }
 }
 
 class ChatConfigTest {

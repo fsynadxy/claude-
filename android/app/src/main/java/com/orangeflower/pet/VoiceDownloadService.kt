@@ -129,6 +129,7 @@ class VoiceDownloadService : Service() {
             .setSmallIcon(R.drawable.ic_stat_flower)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .setContentIntent(openScreen())
             .build())

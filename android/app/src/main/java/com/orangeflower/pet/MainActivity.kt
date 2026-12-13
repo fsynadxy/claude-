@@ -31,7 +31,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.CheckBox
 import android.widget.Toast
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
@@ -49,6 +51,8 @@ class MainActivity : Activity() {
     private lateinit var updateTitle: TextView
     private lateinit var updateNotes: TextView
     private lateinit var updateStatus: TextView
+    private lateinit var backupStatus: TextView
+    private var backupKeys = false
     private var shownRelease: Updates.Release? = null
     private val handler = Handler(Looper.getMainLooper())
 
@@ -199,8 +203,8 @@ class MainActivity : Activity() {
         val keyField = input("API Key", "", password = true)
         val userField = input("她怎么称呼你（可空，默认“你”）", ChatConfig.rawUserName(this), password = false)
         root.addView(keyField, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
-        // custom provider only: ask the endpoint which models it has (also a quick check of address and key)
-        val modelsButton = outlineButton("查询这个接口有哪些模型") {}
+        // ask the service which models it has now (also a quick check of address and key)
+        val modelsButton = outlineButton("查询可用的模型") {}
         root.addView(modelsButton, LinearLayout.LayoutParams(MATCH_PARENT, dp(40)).apply { topMargin = dp(6) })
         root.addView(userField, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
 
@@ -217,7 +221,6 @@ class MainActivity : Activity() {
             chips.forEach { (id, b) -> styleChip(b, id == p.id) }
             keyHint.text = p.keyHint
             customBox.visibility = if (p.id == ChatConfig.CUSTOM) View.VISIBLE else View.GONE
-            modelsButton.visibility = customBox.visibility
             keyField.hint = if (p.id == ChatConfig.CUSTOM) "API Key（本地服务不需要可以不填）" else "API Key"
             modelField.setText(editedModels[p.id] ?: "")
             keyField.setText(editedKeys[p.id] ?: "")
@@ -274,14 +277,20 @@ class MainActivity : Activity() {
             if (selected.id == ChatConfig.CUSTOM && ChatConfig.customBase(this).startsWith("http://", ignoreCase = true))
                 "\n提示：http:// 不加密，Key 和聊天内容会明文传输，只建议在自己家的局域网里用。" else ""
         modelsButton.setOnClickListener {
-            val base = baseField.text.toString()
+            val custom = selected.id == ChatConfig.CUSTOM
+            val base = if (custom) baseField.text.toString() else selected.base
             if (ChatConfig.normalizeBase(base).isEmpty()) {
                 testResult.text = "先填好接口地址"
                 return@setOnClickListener
             }
+            if (!custom && ChatConfig.cleanKey(keyField.text.toString()).isEmpty()) {
+                testResult.text = "先填好 Key 再查询"
+                return@setOnClickListener
+            }
             testResult.text = "正在查询……"
-            ChatClient.listModels(customFormat(), base, keyField.text.toString()) { r ->
-                if (isDestroyed) return@listModels
+            val asked = selected
+            ChatClient.listModels(if (custom) customFormat() else selected.format, base, keyField.text.toString(), tryV1 = custom) { r ->
+                if (isDestroyed || selected !== asked) return@listModels
                 r.onSuccess { found ->
                     found.fixedBase?.let { baseField.setText(it) }
                     val fixed = if (found.fixedBase != null) "（地址后面自动补上了 /v1）" else ""
@@ -424,6 +433,7 @@ class MainActivity : Activity() {
                 "· 连点三下：让她看看现在的屏幕（识图）",
                 "· 输入框右边的 ⤢ 可以打开完整的聊天记录，＋ 开新话题，🎤 说话输入（要先在“语音包”里下载识别模型）",
                 "· 聊天窗口里点 🖼 可以发图片给她（模型要支持识图；不支持的话她会直说没看到）",
+                "· 你说过的重要的事（生日、喜好、忌口……）她会记下来，聊天窗口的“记忆”里可以看、加、删",
                 "· 长按：摸摸头，摸久了会害羞；摸头、戳、甩她都会由模型按角色性格回应",
                 "· 她的表情会跟着回复内容变化（开心、害羞、生气、委屈、惊讶、思考）",
                 "· 拖动：把她拎起来，松手会掉下去；使劲晃会晕",
@@ -435,6 +445,21 @@ class MainActivity : Activity() {
             setLineSpacing(dp(4).toFloat(), 1f)
             setTextColor(muted)
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(28) })
+
+        // ---- backup
+        root.addView(sectionTitle("备份与恢复"), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(28) })
+        root.addView(TextView(this).apply {
+            text = "把聊天记录、角色卡、她记得的事、各项设置和自己导入的形象存成一个文件，换手机或重装后可以恢复。" +
+                "语音包太大，不放在里面，恢复后重新下载或导入就行。"
+            textSize = 12f
+            setTextColor(muted)
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+        val backupButtons = LinearLayout(this)
+        backupButtons.addView(outlineButton("备份到文件") { askBackup() }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(8) })
+        backupButtons.addView(outlineButton("从文件恢复") { pickRestore() }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        root.addView(backupButtons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        backupStatus = TextView(this).apply { textSize = 13f; setTextColor(muted) }
+        root.addView(backupStatus, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
 
         // ---- version and updates
         root.addView(sectionTitle("版本"), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(28) })
@@ -495,6 +520,18 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         root.addView(diagButtons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
 
+        // ---- about
+        root.addView(sectionTitle("关于"), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(28) })
+        root.addView(TextView(this).apply {
+            text = "你发给她的文字和图片（包括让她看的截图）只会发给你在“聊天设置”里选的服务商。" +
+                "她说话的声音和语音输入的识别都在手机上完成，录音不会上传。" +
+                "除此之外，应用只会连 GitHub（或你选的镜像）检查更新、下载语音包。"
+            textSize = 12f
+            setTextColor(muted)
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+        root.addView(outlineButton("开源许可") { showLicenses() },
+            LinearLayout.LayoutParams(MATCH_PARENT, dp(42)).apply { topMargin = dp(8); bottomMargin = dp(12) })
+
         setContentView(ScrollView(this).apply { setBackgroundColor(paper); fitsSystemWindows = true; addView(root) })
     }
 
@@ -507,6 +544,147 @@ class MainActivity : Activity() {
             val rel = r.getOrNull() ?: return@check
             if (!isDestroyed && !Updates.isIgnored(this, rel.version)) showUpdate(rel)
         }
+    }
+
+    private fun showLicenses() {
+        val text = try {
+            assets.open("licenses.txt").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } catch (e: java.io.IOException) {
+            "许可文本读不出来：${e.message}"
+        }
+        val body = TextView(this).apply {
+            this.text = text
+            textSize = 12f
+            setTextColor(ink)
+            setTextIsSelectable(true)
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("开源许可")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("好", null)
+            .show()
+    }
+
+    // ------------------------------------------------------------------ backup and restore
+
+    private fun askBackup() {
+        val keys = CheckBox(this).apply {
+            text = "同时备份 API Key"
+            setTextColor(ink)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), 0)
+            addView(keys)
+            addView(TextView(this@MainActivity).apply {
+                text = "勾上的话，换手机后不用重新填 Key；但备份文件里的 Key 是明文，别把文件发给别人。不勾的话，恢复时会保留新手机上已经填好的 Key。"
+                textSize = 12f
+                setTextColor(muted)
+            })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("备份到文件")
+            .setView(box)
+            .setPositiveButton("选择保存位置") { _, _ ->
+                backupKeys = keys.isChecked
+                val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/zip"
+                    putExtra(Intent.EXTRA_TITLE, Backup.fileName())
+                }
+                try {
+                    startActivityForResult(i, REQ_BACKUP)
+                } catch (e: android.content.ActivityNotFoundException) {
+                    backupStatus.text = "这台手机没有可以保存文件的地方"
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun pickRestore() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        }
+        try {
+            startActivityForResult(i, REQ_RESTORE)
+        } catch (e: android.content.ActivityNotFoundException) {
+            backupStatus.text = "这台手机没有文件选择器"
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return
+        val app = applicationContext
+        when (requestCode) {
+            REQ_BACKUP -> {
+                backupStatus.text = "正在备份……"
+                val withKeys = backupKeys
+                thread(name = "backup") {
+                    val r = runCatching {
+                        (contentResolver.openOutputStream(uri, "w") ?: throw java.io.IOException("打不开保存位置")).use { out ->
+                            Backup.export(app, out, withKeys, Updates.installedVersion(app))
+                        }
+                    }
+                    runOnUiThread {
+                        if (isDestroyed) return@runOnUiThread
+                        backupStatus.text = r.fold(
+                            { "备份好了：${it.describe()}。" + if (it.voices.isNotEmpty()) "\n导入的声音（${it.voices.joinToString("、")}）不在备份里，换手机后要重新导入。" else "" },
+                            { "没备份成功：${it.message ?: it.javaClass.simpleName}" },
+                        )
+                    }
+                }
+            }
+            REQ_RESTORE -> {
+                backupStatus.text = "正在读取备份……"
+                thread(name = "restore") {
+                    val r = runCatching {
+                        (contentResolver.openInputStream(uri) ?: throw java.io.IOException("打不开这个文件")).use { Backup.stage(app, it) }
+                    }
+                    runOnUiThread {
+                        if (isDestroyed) { Backup.discard(app); return@runOnUiThread }
+                        r.onSuccess { confirmRestore(it) }
+                            .onFailure { backupStatus.text = "没能读取：${it.message ?: it.javaClass.simpleName}" }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun confirmRestore(s: Backup.Summary) {
+        val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(s.created))
+        backupStatus.text = ""
+        AlertDialog.Builder(this)
+            .setTitle("从备份恢复？")
+            .setMessage("这是 $date 的备份" + (if (s.version.isNotBlank()) "（${s.version}）" else "") + "，里面有：${s.describe()}。\n\n" +
+                "恢复后，这台手机上现在的聊天记录、角色卡、记忆和设置会换成备份里的；自己导入的形象和图片会加进来，原有的保留。" +
+                (if (!s.keys) "备份里没有 API Key，这台手机上已经填好的 Key 会保留。" else "") +
+                (if (s.voices.isNotEmpty()) "\n\n导入的声音（${s.voices.joinToString("、")}）不在备份里，需要重新导入。" else ""))
+            .setPositiveButton("恢复") { _, _ -> applyRestore() }
+            .setNegativeButton("取消") { _, _ -> Backup.discard(this) }
+            .setOnCancelListener { Backup.discard(this) }
+            .show()
+    }
+
+    private fun applyRestore() {
+        val wasRunning = PetService.running
+        if (wasRunning) startService(Intent(this, PetService::class.java).setAction(PetService.ACTION_STOP))
+        try {
+            Backup.applyStaged(this)
+        } catch (e: Exception) {
+            backupStatus.text = "没恢复成功：${e.message ?: e.javaClass.simpleName}"
+            return
+        }
+        Toast.makeText(this, "恢复好了", Toast.LENGTH_SHORT).show()
+        // bring her back with the restored look and settings
+        if (wasRunning) handler.postDelayed({ if (!isDestroyed) startForegroundService(Intent(this, PetService::class.java)) }, 800)
+        recreate()
     }
 
     /** On mobile data the default voice is not fetched by itself: ask once. */
@@ -625,5 +803,10 @@ class MainActivity : Activity() {
         }
         startForegroundService(Intent(this, PetService::class.java))
         handler.postDelayed({ refresh() }, 300)
+    }
+
+    companion object {
+        private const val REQ_BACKUP = 41
+        private const val REQ_RESTORE = 42
     }
 }

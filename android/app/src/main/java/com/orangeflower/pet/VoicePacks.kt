@@ -74,7 +74,7 @@ object VoicePacks {
         VoicePack(
             id = BUILTIN, name = "华燕",
             blurb = "内置的默认声音，温柔的中文女声，不用下载。",
-            note = "piper 开源语音 zh_CN-huayan。",
+            note = "piper 开源语音 zh_CN-huayan，训练数据 HuaYan_TTS（数据集许可未注明）。",
             kind = VoiceKind.VITS, downloads = emptyList(), diskMb = 80, baseSpeed = 1.05f,
         ),
         VoicePack(
@@ -152,7 +152,7 @@ object VoicePacks {
     val ASR = VoicePack(
         id = "asr-sensevoice", name = "语音识别模型",
         blurb = "用来把你说的话变成文字：中文、英文、日文、韩文、粤语都能听懂，会自动加标点。完全在手机上识别，录音不会上传。",
-        note = "SenseVoice Small（阿里巴巴 FunAudioLLM）。",
+        note = "SenseVoice Small（阿里巴巴 FunAudioLLM，FunASR 模型开源协议）。",
         kind = VoiceKind.ASR,
         downloads = listOf(VoiceDownload("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
             "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e", 163_002_883)),
@@ -209,12 +209,28 @@ object VoicePacks {
 
     class Cancelled : IOException("已取消")
 
+    /** GitHub now serves a different file under the pinned name (re-uploaded upstream). */
+    class Changed(val bytes: Long) : IOException("上游的文件换过了")
+
+    /** GitHub has no file under that name any more. */
+    class Gone : IOException("上游已经没有这个文件了")
+
+    class TooBig : IOException("文件大得不正常")
+
+    private fun fileName(d: VoiceDownload) = d.url.substringAfterLast('/')
+
+    private fun manual(d: VoiceDownload) =
+        "也可以用浏览器下载 ${fileName(d)}（sherpa-onnx 的 GitHub 发布页里有），再在本页“导入的声音”里导入。"
+
+    /** A re-uploaded file may grow a little, but not without bound. */
+    private fun looseLimit(d: VoiceDownload) = d.bytes * 2 + 100L * 1_048_576
+
     /**
      * Downloads (resuming partial files), verifies and installs [pack]. Blocking; call off the main thread.
      * [progress] gets (bytes done, bytes total, phase). [cancelled] is polled.
      */
     fun install(c: Context, pack: VoicePack, progress: (Long, Long, String) -> Unit, cancelled: () -> Boolean) {
-        val total = pack.downloads.sumOf { it.bytes }
+        var total = pack.downloads.sumOf { it.bytes }
         val need = total + pack.diskMb * 1_048_576L - partialBytes(c, pack)
         val free = c.filesDir.usableSpace
         if (free < need + 50L * 1_048_576) {
@@ -222,16 +238,27 @@ object VoicePacks {
         }
         partDir(c).mkdirs()
         var before = 0L
+        // files that are no longer the pinned ones: fetched from GitHub itself and checked by what is inside
+        val replaced = mutableSetOf<VoiceDownload>()
         for (d in pack.downloads) {
             val part = partFile(c, d)
             val base = before
-            fetch(c, d, part, cancelled) { done -> progress(base + done, total, "下载中") }
-            progress(base + d.bytes, total, "校验中")
-            if (sha256(part) != d.sha256) {
-                part.delete()
-                throw IOException("下载的文件校验不通过（可能被网络改动过），请重试")
+            val pinned = try {
+                fetch(c, d, part, cancelled) { done -> progress(base + done, total, "下载中") }
+                progress(base + d.bytes, total, "校验中")
+                sha256(part) == d.sha256 || run { part.delete(); false }
+            } catch (e: Changed) {
+                false   // keep what is there: it may be the start of the new file from an earlier try
             }
-            before += d.bytes
+            var size = d.bytes
+            if (!pinned) {
+                size = fetchChanged(d, part, cancelled) { done, all ->
+                    total = pack.downloads.sumOf { if (it === d && all > 0) all else it.bytes }
+                    progress(base + done, total, "下载中")
+                }
+                if (sha256(part) != d.sha256) replaced += d
+            }
+            before += size
         }
         progress(total, total, "安装中")
         val staging = File(c.filesDir, "voices/${pack.id}.tmp")
@@ -240,16 +267,34 @@ object VoicePacks {
         for (d in pack.downloads) {
             if (cancelled()) throw Cancelled()
             val part = partFile(c, d)
-            if (d.saveAs != null) {
-                part.copyTo(File(staging, d.saveAs), overwrite = true)
-            } else {
-                extract(pack, part, staging, cancelled)
+            try {
+                if (d.saveAs != null) {
+                    part.copyTo(File(staging, d.saveAs), overwrite = true)
+                } else {
+                    extract(pack, part, staging, cancelled)
+                }
+            } catch (e: Cancelled) {
+                throw e
+            } catch (e: Exception) {
+                if (d !in replaced) throw e
+                part.delete()
+                staging.deleteRecursively()
+                throw IOException("${pack.name}：上游换了新的 ${fileName(d)}，但它解不开（${e.message ?: e.javaClass.simpleName}）。" + manual(d), e)
+            }
+        }
+        if (replaced.isNotEmpty()) {
+            val problems = problems(pack, staging)
+            if (problems.isNotEmpty()) {
+                replaced.forEach { partFile(c, it).delete() }
+                staging.deleteRecursively()
+                throw IOException("${pack.name}：上游换了新的文件，里面的内容和这个版本认得的不一样（${problems.take(3).joinToString("；")}），" +
+                    "装上也发不出声。" + manual(replaced.first()))
             }
         }
         val target = dir(c, pack.id)
         target.deleteRecursively()
         if (!staging.renameTo(target)) throw IOException("安装失败：无法移动文件")
-        File(target, ".installed").writeText(pack.downloads.joinToString(",") { it.sha256.take(12) })
+        File(target, ".installed").writeText(pack.downloads.joinToString(",") { if (it in replaced) "changed" else it.sha256.take(12) })
         pack.downloads.forEach { partFile(c, it).delete() }
     }
 
@@ -259,21 +304,54 @@ object VoicePacks {
         val first = VoiceSettings.route(c)
         val order = listOf(first) + routes.indices.filter { it != first }
         var last: Exception? = null
+        var mirrorSaysChanged = false
         for (r in order) {
             if (cancelled()) throw Cancelled()
             try {
-                fetchFrom(routes[r].second + d.url, d, part, cancelled, progress)
+                fetchFrom(routes[r].second + d.url, d.bytes, d.bytes, part, cancelled) { done, _ -> progress(done) }
                 return
             } catch (e: Cancelled) {
                 throw e
+            } catch (e: Changed) {
+                if (r == 0) throw e   // GitHub itself: the file really is a different one now
+                mirrorSaysChanged = true
+                last = e
+            } catch (e: Gone) {
+                if (r == 0) throw IOException("下载失败：GitHub 上已经没有 ${fileName(d)} 了（上游可能改了名字或删掉了）。" +
+                    "如果在别处找到同样的模型压缩包，可以在本页“导入的声音”里导入。", e)
+                last = e
             } catch (e: Exception) {
                 last = e
             }
         }
+        if (mirrorSaysChanged) {
+            throw IOException("下载失败：镜像上的 ${fileName(d)} 和这个版本记录的不一样，上游可能更新过；" +
+                "只有能直连 GitHub 时才能确认新文件可靠。可以换个网络再试，" + manual(d), last)
+        }
         throw IOException("下载失败：${last?.message ?: "网络不通"}", last)
     }
 
-    private fun fetchFrom(url: String, d: VoiceDownload, part: File, cancelled: () -> Boolean, progress: (Long) -> Unit) {
+    /**
+     * Fetches the current [d] from GitHub itself (no mirror: the file can no longer be checked against
+     * the pinned checksum, so only the original source is trusted). Returns its size.
+     */
+    private fun fetchChanged(d: VoiceDownload, part: File, cancelled: () -> Boolean, progress: (Long, Long) -> Unit): Long {
+        try {
+            return fetchFrom(d.url, null, looseLimit(d), part, cancelled, progress)
+        } catch (e: Cancelled) {
+            throw e
+        } catch (e: Exception) {
+            if (e is Gone || e is TooBig) part.delete()   // otherwise keep the start of it for the next try
+            throw IOException("下载失败：${fileName(d)} 和这个版本记录的不一样（上游可能更新过），" +
+                "需要从 GitHub 直连重新下载来确认，但没有成功（${e.message ?: e.javaClass.simpleName}）。可以换个网络再试，" + manual(d), e)
+        }
+    }
+
+    /**
+     * Downloads [url] into [part], resuming it. With [expected] the file must have exactly that size
+     * ([Changed] if the server says otherwise); without it any size up to [limit] is taken. Returns the size.
+     */
+    private fun fetchFrom(url: String, expected: Long?, limit: Long, part: File, cancelled: () -> Boolean, progress: (Long, Long) -> Unit): Long {
         var have = if (part.exists()) part.length() else 0L
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
@@ -283,9 +361,24 @@ object VoicePacks {
         if (have > 0) conn.setRequestProperty("Range", "bytes=$have-")
         try {
             val code = conn.responseCode
+            if (code == 416 && have > 0) {
+                // nothing left to send from where the part ends: either it is whole, or it belongs to another file
+                val all = conn.getHeaderField("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: -1L
+                if (expected != null && all > 0 && all != expected) throw Changed(all)
+                if (expected == null && all == have) { progress(have, have); return have }
+                part.delete()
+                throw IOException("下载不完整，请重试")
+            }
+            if (code == 404 || code == 410) throw Gone()
             val append = code == 206 && have > 0
             if (code != 200 && code != 206) throw IOException("服务器返回 $code")
             if (!append) have = 0
+            // the full size, as the server tells it
+            val size = if (code == 206) conn.getHeaderField("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: -1L
+                else conn.contentLengthLong
+            if (expected != null && size > 0 && size != expected) throw Changed(size)
+            if (size > limit) throw TooBig()
+            val total = if (size > 0) size else expected ?: -1L
             conn.inputStream.use { input ->
                 FileOutputStream(part, append).use { out ->
                     val buf = ByteArray(64 * 1024)
@@ -296,18 +389,43 @@ object VoicePacks {
                         if (n < 0) break
                         out.write(buf, 0, n)
                         have += n
+                        if (have > limit) throw TooBig()
                         if (have - lastReport > 256 * 1024) {
                             lastReport = have
-                            progress(have)
+                            progress(have, total)
                         }
                     }
                 }
             }
-            if (part.length() != d.bytes) throw IOException("下载不完整（${part.length()}/${d.bytes}）")
-            progress(have)
+            if (total > 0 && part.length() != total) throw IOException("下载不完整（${part.length()}/$total）")
+            progress(have, total)
+            return part.length()
         } finally {
             conn.disconnect()
         }
+    }
+
+    /**
+     * What is wrong with an unpacked [pack] in [dir], in words: files the engine needs that are missing,
+     * and models that are not whole ONNX files. Used when upstream replaced a file, so the checksum can't vouch for it.
+     */
+    internal fun problems(pack: VoicePack, dir: File): List<String> {
+        val out = mutableListOf<String>()
+        for (k in pack.keep) {
+            if (k.endsWith("/")) {
+                val d = File(dir, k)
+                if (!d.isDirectory || d.list().isNullOrEmpty()) out += "缺少 ${k.trimEnd('/')} 文件夹"
+            } else {
+                val name = pack.rename[k] ?: k
+                val f = File(dir, name)
+                if (!f.isFile || f.length() == 0L) out += "缺少 $name"
+            }
+        }
+        for (d in pack.downloads) d.saveAs?.let { if (!File(dir, it).isFile) out += "缺少 $it" }
+        dir.listFiles { f -> f.isFile && f.name.endsWith(".onnx") }?.sortedBy { it.name }?.forEach { f ->
+            if (OnnxMeta.read(f) == null) out += "${f.name} 不是完整的模型"
+        }
+        return out
     }
 
     private fun extract(pack: VoicePack, archive: File, into: File, cancelled: () -> Boolean) {

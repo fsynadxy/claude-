@@ -25,6 +25,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.concurrent.thread
@@ -50,6 +51,8 @@ class ChatActivity : Activity() {
     private var pending: TextView? = null
     /** A picture picked for the next message (stored name in ChatImages). */
     private var pendingImage: String? = null
+    /** The conversation waiting for a place to be saved to (see [exportSession]). */
+    private var exportSid: String? = null
     private lateinit var attachBar: LinearLayout
     private lateinit var attachThumb: ImageView
 
@@ -82,7 +85,10 @@ class ChatActivity : Activity() {
 
         // header
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        title = TextView(this).apply { textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(ink) }
+        title = TextView(this).apply {
+            textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(ink)
+            setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.END
+        }
         subtitle = TextView(this).apply { textSize = 12f; setTextColor(muted); setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.END }
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -93,6 +99,7 @@ class ChatActivity : Activity() {
         header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         header.addView(smallButton("新话题") { onNewTopic() })
         header.addView(smallButton("对话") { showSessions() })
+        header.addView(smallButton("记忆") { showMemories() })
         header.addView(smallButton("换角色") { startActivity(Intent(this, CardsActivity::class.java)) })
         panel.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -192,6 +199,7 @@ class ChatActivity : Activity() {
         setContentView(root)
 
         savedInstanceState?.getString(STATE_IMAGE)?.let { setPendingImage(it) }
+        exportSid = savedInstanceState?.getString(STATE_EXPORT)
         // pictures of messages that fell out of long chats
         val app = applicationContext
         thread(name = "chat-images-cleanup") { try { ChatImages.cleanUp(app) } catch (_: Exception) { } }
@@ -200,6 +208,7 @@ class ChatActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         pendingImage?.let { outState.putString(STATE_IMAGE, it) }
+        exportSid?.let { outState.putString(STATE_EXPORT, it) }
     }
 
     private fun pickImage() {
@@ -253,6 +262,11 @@ class ChatActivity : Activity() {
             }
             return
         }
+        if (requestCode == REQ_EXPORT) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) writeExport(uri) else exportSid = null
+            return
+        }
         if (requestCode == REQ_VOICE && resultCode == RESULT_OK) {
             val text = data?.getStringExtra(VoiceInputActivity.EXTRA_TEXT) ?: return
             val now = input.text.toString()
@@ -269,7 +283,7 @@ class ChatActivity : Activity() {
         background = null
         minWidth = 0
         minimumWidth = 0
-        setPadding(dp(10), 0, dp(10), 0)
+        setPadding(dp(8), 0, dp(8), 0)
         setOnClickListener { onClick() }
     }
 
@@ -375,7 +389,7 @@ class ChatActivity : Activity() {
     /** A small remark under her reply, e.g. that the model could not see the picture. */
     private fun addNote(text: String) {
         list.addView(TextView(this).apply {
-            this.text = text
+            this.text = text.replace("{{user}}", ChatConfig.userName(this@ChatActivity)).replace("{{char}}", card.name)
             textSize = 12f
             setTextColor(muted)
             setPadding(dp(4), dp(2), dp(4), 0)
@@ -417,6 +431,7 @@ class ChatActivity : Activity() {
                     pending?.let { it.text = ActionText.dim(Emotion.strip(reply.text), muted); it.setTextColor(ink) }
                     pending = null
                     if (reply.imageDropped) addNote(ChatClient.NOTE_NO_VISION)
+                    reply.memoryNotes.forEach { addNote(it) }
                 }
             }.onFailure { e ->
                 PetService.speak("……好像没连上。")
@@ -488,15 +503,19 @@ class ChatActivity : Activity() {
                     textSize = 20f
                     setTextColor(muted)
                     gravity = Gravity.CENTER
-                    contentDescription = "改名或删除"
+                    contentDescription = "改名、导出或删除"
                 }
                 more.setOnClickListener {
                     PopupMenu(this, more).apply {
                         menu.add(0, 1, 0, "改名")
-                        menu.add(0, 2, 1, "删除")
+                        menu.add(0, 3, 1, "导出为文字")
+                        menu.add(0, 2, 2, "删除")
                         setOnMenuItemClickListener { item ->
-                            if (item.itemId == 1) renameSession(session) { fill(); render() }
-                            else deleteSession(session) { fill(); reload() }
+                            when (item.itemId) {
+                                1 -> renameSession(session) { fill(); render() }
+                                3 -> exportSession(session)
+                                else -> deleteSession(session) { fill(); reload() }
+                            }
                             true
                         }
                     }.show()
@@ -510,7 +529,7 @@ class ChatActivity : Activity() {
                 box.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
             }
             box.addView(TextView(this).apply {
-                text = "点一下切换到那段对话；⋯ 可以改名或删除。桌面上的她和头顶输入框都接着“正在聊”的那段说。"
+                text = "点一下切换到那段对话；⋯ 可以改名、导出成文字或删除。桌面上的她和头顶输入框都接着“正在聊”的那段说。"
                 textSize = 12f
                 setTextColor(muted)
                 setPadding(dp(4), dp(10), dp(4), 0)
@@ -518,6 +537,172 @@ class ChatActivity : Activity() {
         }
         fill()
         dialog.show()
+    }
+
+    // ------------------------------------------------------------------ export
+
+    private fun transcriptOf(sid: String): String {
+        val title = ChatStore.sessions(this, card.id).firstOrNull { it.id == sid }?.shownTitle() ?: "对话"
+        return ChatStore.transcript(this, card.id, sid, card.name, ChatConfig.userName(this), title)
+    }
+
+    /** Share a conversation as text, or save it as a .txt file. */
+    private fun exportSession(session: Session) {
+        val n = ChatStore.load(this, card.id, session.id).size
+        if (n == 0) {
+            Toast.makeText(this, "这段对话还没有内容", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val text = transcriptOf(session.id)
+        // very long texts don't fit through the system's sharing; a file always works
+        val canShare = text.length <= SHARE_LIMIT
+        val b = AlertDialog.Builder(this)
+            .setTitle("导出“${session.shownTitle()}”")
+            .setMessage("$n 条消息，表情标记会去掉，图片写成 [图片]。" + if (canShare) "" else "\n这段对话太长了，没法直接分享，可以先存成文件。")
+            .setPositiveButton("存成文件") { _, _ ->
+                exportSid = session.id
+                val name = "${card.name}-${session.shownTitle()}".replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_").take(60) + ".txt"
+                val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TITLE, name)
+                try {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(i, REQ_EXPORT)
+                } catch (_: Exception) {
+                    Toast.makeText(this, "这台手机上没有可以保存文件的地方", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("取消", null)
+        if (canShare) b.setNeutralButton("分享") { _, _ ->
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, "${card.name} · ${session.shownTitle()}")
+                .putExtra(Intent.EXTRA_TEXT, text)
+            try {
+                startActivity(Intent.createChooser(send, "分享对话"))
+            } catch (_: Exception) {
+                Toast.makeText(this, "没有可以分享的应用", Toast.LENGTH_SHORT).show()
+            }
+        }
+        b.show()
+    }
+
+    private fun writeExport(uri: android.net.Uri) {
+        val sid = exportSid ?: return
+        exportSid = null
+        val text = transcriptOf(sid)
+        val app = applicationContext
+        thread(name = "chat-export") {
+            val r = runCatching {
+                (app.contentResolver.openOutputStream(uri, "w") ?: throw java.io.IOException("打不开保存位置")).use {
+                    it.write(text.toByteArray(Charsets.UTF_8))
+                }
+            }
+            runOnUiThread {
+                Toast.makeText(app, r.fold({ "存好了" }, { "没存成功：${it.message ?: it.javaClass.simpleName}" }), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ memory
+
+    /** What this character remembers about the user: look, add, forget. */
+    private fun showMemories() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(4)) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("${card.name} 记得的事")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("添加一条", null)
+            .setNegativeButton("关闭", null)
+            .create()
+        val user = ChatConfig.userName(this)
+
+        fun fill() {
+            box.removeAllViews()
+            val on = Memories.enabled(this)
+            box.addView(Switch(this).apply {
+                text = "让她记下重要的事"
+                textSize = 15f
+                setTextColor(ink)
+                isChecked = on
+                setOnCheckedChangeListener { _, v -> Memories.setEnabled(this@ChatActivity, v); box.post { fill() } }
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+            if (!on) box.addView(hint("关着的时候，她不会记新的事，也用不上已经记得的事；记录都还在，打开就恢复。"))
+            val list = Memories.list(this, card.id)
+            if (list.isEmpty()) {
+                box.addView(hint("还没有记下什么。聊天时说到你的生日、喜好、忌口、重要的安排，她会自己记下来；也可以点“添加一条”。"))
+            }
+            val now = System.currentTimeMillis()
+            for (i in list.indices.reversed()) {
+                val m = list[i]
+                val row = LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(8), dp(4), dp(8))
+                    background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(myBubble) }
+                }
+                val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                col.addView(TextView(this).apply { text = m.text.replace("{{user}}", user); textSize = 14f; setTextColor(ink) })
+                if (m.at > 0) col.addView(TextView(this).apply {
+                    text = if (now - m.at < 60_000) "刚刚" else DateUtils.getRelativeTimeSpanString(m.at, now, DateUtils.MINUTE_IN_MILLIS)
+                    textSize = 11f
+                    setTextColor(muted)
+                })
+                row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                row.addView(TextView(this).apply {
+                    text = "×"
+                    textSize = 20f
+                    setTextColor(muted)
+                    gravity = Gravity.CENTER
+                    contentDescription = "忘掉这一条"
+                    setOnClickListener { Memories.removeAt(this@ChatActivity, card.id, i); fill() }
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                box.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+            }
+            if (list.isNotEmpty()) box.addView(TextView(this).apply {
+                text = "全部忘掉"
+                textSize = 13f
+                setTextColor(accent)
+                setPadding(dp(4), dp(10), dp(4), dp(2))
+                setOnClickListener {
+                    AlertDialog.Builder(this@ChatActivity)
+                        .setTitle("让${card.name}全部忘掉？")
+                        .setMessage("${list.size} 条记忆都会删除，不能恢复。聊天记录不受影响。")
+                        .setPositiveButton("全部忘掉") { _, _ -> Memories.clear(this@ChatActivity, card.id); fill() }
+                        .setNegativeButton("取消", null)
+                        .show()
+                }
+            })
+            box.addView(hint("每个角色各记各的，最多 ${Memories.MAX} 条，满了会忘掉最早的。记忆只存在这台手机上，聊天时会和对话一起发给模型服务商。"))
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { addMemory { fill() } }
+        }
+        fill()
+        dialog.show()
+    }
+
+    private fun hint(t: String) = TextView(this).apply {
+        text = t
+        textSize = 12f
+        setTextColor(muted)
+        setPadding(dp(4), dp(8), dp(4), 0)
+    }
+
+    private fun addMemory(after: () -> Unit) {
+        val field = EditText(this).apply {
+            hint = "比如：对猫过敏、生日是 3 月 5 日"
+            setSingleLine(false)
+            maxLines = 3
+        }
+        AlertDialog.Builder(this)
+            .setTitle("想让${card.name}记住什么？")
+            .setView(FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(field) })
+            .setPositiveButton("记住") { _, _ ->
+                // "我…" is about the user, not about her
+                val t = field.text.toString().trim().let { if (it.startsWith("我") && !it.startsWith("我们")) "{{user}}" + it.drop(1) else it }
+                if (Memories.add(this, card.id, t) == null && t.isNotEmpty()) Toast.makeText(this, "她已经记得这件事了", Toast.LENGTH_SHORT).show()
+                after()
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     private fun renameSession(session: Session, after: () -> Unit) {
@@ -548,6 +733,10 @@ class ChatActivity : Activity() {
     companion object {
         private const val REQ_VOICE = 21
         private const val REQ_IMAGE = 22
+        private const val REQ_EXPORT = 23
+        private const val STATE_EXPORT = "export_sid"
+        /** Characters that still go through a share intent comfortably. */
+        private const val SHARE_LIMIT = 100_000
         private const val STATE_IMAGE = "pending_image"
     }
 }

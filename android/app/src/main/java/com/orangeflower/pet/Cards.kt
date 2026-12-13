@@ -125,6 +125,7 @@ object CardStore {
         writeList(c, custom(c).filter { it.id != id })
         if (prefs(c).getString("active", BUILTIN_ID) == id) setActive(c, BUILTIN_ID)
         ChatStore.deleteCard(c, id)
+        Memories.clear(c, id)
     }
 
     private fun writeList(c: Context, list: List<Card>) {

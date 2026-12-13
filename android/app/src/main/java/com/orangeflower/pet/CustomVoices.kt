@@ -27,7 +27,7 @@ import kotlin.concurrent.thread
 /** Reads, and adds to, the key/value metadata of an ONNX model without loading its graph. */
 object OnnxMeta {
     /** Fields of an ONNX ModelProto; anything else means the file is not a model. */
-    private val TOP_FIELDS = setOf(1, 2, 3, 4, 5, 6, 7, 8, 14, 20, 25)
+    private val TOP_FIELDS = setOf(1, 2, 3, 4, 5, 6, 7, 8, 14, 20, 25, 26)
 
     /** The model's metadata, or null if [f] is not an ONNX model (or was cut short). */
     fun read(f: File): Map<String, String>? {

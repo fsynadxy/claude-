@@ -25,6 +25,7 @@ class VoicePacksTest {
     private lateinit var files: File
     private var archive = ByteArray(0)
     private var requests = mutableListOf<String?>()   // Range header of each request
+    private var gone = false
 
     @Before fun setUp() {
         files = Files.createTempDirectory("voices").toFile()
@@ -42,6 +43,10 @@ class VoicePacksTest {
                         if (l.startsWith("Range:", ignoreCase = true)) range = l.substringAfter(':').trim()
                     }
                     requests += range
+                    if (gone) {
+                        it.getOutputStream().apply { write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); flush() }
+                        return@use
+                    }
                     val from = range?.removePrefix("bytes=")?.substringBefore('-')?.toInt() ?: 0
                     val body = archive.copyOfRange(from, archive.size)
                     val head = (if (from > 0) "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes $from-${archive.size - 1}/${archive.size}\r\n"
@@ -72,9 +77,9 @@ class VoicePacksTest {
 
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
 
-    private fun pack(sha: String = sha(archive)) = VoicePack(
+    private fun pack(sha: String = sha(archive), bytes: Long = archive.size.toLong()) = VoicePack(
         id = "test", name = "测试", blurb = "", note = "", kind = VoiceKind.KOKORO,
-        downloads = listOf(VoiceDownload("http://127.0.0.1:${server.localPort}/test.tar.bz2", sha, archive.size.toLong())),
+        downloads = listOf(VoiceDownload("http://127.0.0.1:${server.localPort}/test.tar.bz2", sha, bytes)),
         diskMb = 1,
         keep = listOf("model.int8.onnx", "tokens.txt", "dict/", "espeak-ng-data/"),
         rename = mapOf("model.int8.onnx" to "model.onnx"),
@@ -121,17 +126,99 @@ class VoicePacksTest {
         assertFalse(part.exists())
     }
 
-    @Test fun wrongChecksumIsRejected() {
+    /** The smallest file [OnnxMeta] takes for a model: ir_version, producer name, empty graph. */
+    private val onnx = "\u0008\u0007\u0012\u000Asherpatest\u003A\u0000"
+
+    private val whole = mapOf(
+        "kokoro/model.int8.onnx" to onnx,
+        "kokoro/tokens.txt" to "a 1\nb 2\n",
+        "kokoro/dict/jieba.dict.utf8" to "词 1",
+        "kokoro/espeak-ng-data/cmn_dict" to "x",
+    )
+
+    @Test fun changedFileWithMissingPartsIsRefused() {
+        // same size, different content, and it lacks what the engine needs
         archive = tarBz2(mapOf("kokoro/tokens.txt" to "x"))
         val c = FakeContext(files)
         try {
             VoicePacks.install(c, pack("0".repeat(64)), progress = { _, _, _ -> }, cancelled = { false })
             fail("should not install")
         } catch (e: IOException) {
-            assertTrue(e.message!!.contains("校验"))
+            assertTrue(e.message, e.message!!.contains("上游换了新的文件"))
+            assertTrue(e.message, e.message!!.contains("缺少 model.onnx"))
+            assertTrue(e.message, e.message!!.contains("导入的声音"))
         }
         assertFalse(VoicePacks.isInstalled(c, pack("0".repeat(64))))
         assertFalse(File(files, "voices/.part/test.tar.bz2.part").exists())
+        assertFalse(File(files, "voices/test.tmp").exists())
+    }
+
+    @Test fun reuploadedFileIsTakenFromGitHubWhenItIsWhole() {
+        archive = tarBz2(whole)
+        val c = FakeContext(files)
+        // the app pinned an older upload with another size and checksum
+        val p = pack("1".repeat(64), bytes = archive.size + 7L)
+        var lastTotal = 0L
+        VoicePacks.install(c, p, progress = { _, total, _ -> lastTotal = total }, cancelled = { false })
+        assertTrue(VoicePacks.isInstalled(c, p))
+        assertEquals(archive.size.toLong(), lastTotal)
+        val dir = VoicePacks.dir(c, "test")
+        assertTrue(File(dir, "model.onnx").exists())
+        assertEquals("changed", File(dir, ".installed").readText())
+        assertFalse(File(files, "voices/.part/test.tar.bz2.part").exists())
+    }
+
+    @Test fun halfDownloadedNewFileIsResumed() {
+        archive = tarBz2(whole)
+        val c = FakeContext(files)
+        val part = File(files, "voices/.part/test.tar.bz2.part")
+        part.parentFile!!.mkdirs()
+        part.writeBytes(archive.copyOfRange(0, archive.size / 2))
+        VoicePacks.install(c, pack("1".repeat(64), bytes = archive.size + 7L), progress = { _, _, _ -> }, cancelled = { false })
+        // first ask (pinned size) learns the file changed, the second carries on from the same place
+        assertEquals(listOf("bytes=${archive.size / 2}-", "bytes=${archive.size / 2}-"), requests)
+        assertTrue(File(VoicePacks.dir(c, "test"), "tokens.txt").exists())
+    }
+
+    @Test fun brokenModelInAChangedFileIsRefused() {
+        archive = tarBz2(whole + ("kokoro/model.int8.onnx" to "not a model at all, just text"))
+        val c = FakeContext(files)
+        try {
+            VoicePacks.install(c, pack("1".repeat(64), bytes = archive.size + 7L), progress = { _, _, _ -> }, cancelled = { false })
+            fail("should not install")
+        } catch (e: IOException) {
+            assertTrue(e.message, e.message!!.contains("model.onnx 不是完整的模型"))
+        }
+    }
+
+    @Test fun fileRemovedUpstreamSaysSo() {
+        archive = tarBz2(whole)
+        gone = true
+        val c = FakeContext(files)
+        try {
+            VoicePacks.install(c, pack(), progress = { _, _, _ -> }, cancelled = { false })
+            fail("should not install")
+        } catch (e: IOException) {
+            assertTrue(e.message, e.message!!.contains("GitHub 上已经没有 test.tar.bz2"))
+        }
+        // GitHub answered: no need to ask the mirrors
+        assertEquals(1, requests.size)
+    }
+
+    @Test fun catalogPacksPassTheirOwnCheck() {
+        // what each catalog pack keeps, unpacked, must count as complete
+        for (p in VoicePacks.catalog + VoicePacks.ASR) {
+            if (p.builtin) continue
+            val dir = File(files, "check-${p.id}").apply { mkdirs() }
+            for (k in p.keep) {
+                if (k.endsWith("/")) File(dir, k + "x").apply { parentFile!!.mkdirs(); writeText("x") }
+                else File(dir, p.rename[k] ?: k).apply { parentFile!!.mkdirs(); writeText(if (k.endsWith(".onnx")) onnx else "x") }
+            }
+            p.downloads.mapNotNull { it.saveAs }.forEach { File(dir, it).writeText(if (it.endsWith(".onnx")) onnx else "x") }
+            assertEquals(p.id, emptyList<String>(), VoicePacks.problems(p, dir))
+            File(dir, p.rename.values.firstOrNull() ?: p.keep.first()).delete()
+            assertTrue(p.id, VoicePacks.problems(p, dir).isNotEmpty())
+        }
     }
 }
 

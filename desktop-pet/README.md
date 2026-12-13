@@ -109,3 +109,12 @@ python3 tools/compose.py   # 统一画布，输出白底、透明、贴纸三个
 - Claudette 角色卡：“有点呆，反应慢半拍，把比喻听成字面意思”改成“慢悠悠的，对不感兴趣的事懒得多想；但问到正事时脑子很清楚，答得靠谱”，免得模型回答正经问题时装傻。
 - “标贝”的上游压缩包重新上传过，更新了固定的 SHA-256 和大小（之前的下载会一直校验失败）。
 - 测试：ONNX 元数据读写；Piper 转换（tokens 的空格符号、元数据、语速）；Matcha 选步数和声码器；Kokoro zip 自带 espeak；路径穿越；各种拒绝的说明；改名、使用、删除后的回退。另外用 sherpa-onnx 1.13.8 实际加载了导入后的 Piper 华燕、Matcha 标贝、VITS aishell3、Kitten nano：都能出声，Piper 华燕转换后的输出和内置华燕逐采样一致。
+
+## 1.6.0
+- 长期记忆（`Memory.kt`）：每个角色一份，存在 `memory` 偏好里（`card:<id>`，最多 40 条、每条最多 100 字）。系统提示末尾加上“【记忆】”一节，并说明可以在回复最后另起一行写 `【记住】…` 或 `【忘掉】…`（每次最多一条，不记琐事）；这一行从回复里拿掉，不显示也不朗读，结果在回复下面以小字注明“她记下了：…”。去重按去掉空白和标点后的包含关系，“忘掉”也按包含关系匹配。聊天窗口新增“记忆”：开关、列表（新的在前）、单条删除、全部忘掉、手动添加（“我……”存成 `{{user}}……`）。删除角色卡时一并删除它的记忆。
+- 备份与恢复（`Backup.kt`）：一个 zip，`backup.json` 里是 pet / chat / history / cards / memory 五个偏好文件（带类型），另外是 `files/chat_images` 和 `files/skins`。Key 只在勾选时放入；恢复时备份里没有 Key 就保留本机的；下载重试时间这类只属于本机的状态既不备份也不覆盖；`updates` 不备份。恢复先解到 `files/.restore` 并检查（文件名不能跳出目录、只收这两个文件夹、文件数和大小有上限、应用名和格式版本），确认后才替换偏好、并入图片和形象；替换前先停掉桌宠，恢复后再启动。
+- 对话导出为文字（`ChatStore.transcript`）：去掉表情标记，图片写成 `[图片]`，附注照抄；10 万字以内可以直接分享，更长的存成 .txt（`ACTION_CREATE_DOCUMENT`）。
+- 模型列表：所有服务商都能查（预设服务商用固定地址，不补 /v1）；去掉 Gemini 的 `models/` 前缀；过滤掉不能聊天的模型（embedding、tts、whisper、图像、审核、realtime 等；全被过滤时按原样显示）；Anthropic 官方接口只发 `x-api-key`，和聊天请求一致。模型下线、改名或不存在时（Anthropic 的 `model: …`、OpenAI 的 does not exist、Gemini 的 not found、DeepSeek 的 Model Not Exist、Groq 的 decommissioned、Ollama 的 not found、One API 类中转的“无可用渠道”等），提示去查询可用的模型。
+- 语音包下载：GitHub 直连报告的大小和固定值不同（`Changed`），或下载完整但 SHA-256 不符时，只从 GitHub 直连（不经镜像）按新大小重新下载（上限为原大小的两倍加 100 MB，可以续传），再检查解开后 `keep` 列表里的文件都在、`.onnx` 都是完整的 ONNX，通过才安装（`.installed` 记为 changed）。只有镜像报告大小不同、直连又连不上时，说明需要直连 GitHub；GitHub 返回 404 时说明文件已经不在。这些情况都会提示可以手动下载后用“导入的声音”导入。
+- “关于”：隐私说明和开源许可（`assets/licenses.txt`：sherpa-onnx、ONNX Runtime、espeak-ng 数据、华燕、Apache Commons、Kotlin 标准库，附 NOTICE 和 Apache-2.0 / MIT / GPL-3.0 全文）。华燕的数据集许可如实写“未注明”，SenseVoice 注明 FunASR 模型开源协议。`OnnxMeta` 认得 ONNX 1.18 新增的顶层字段 26。
+- 测试：记忆的提取、去重、遗忘和一次完整的问答往返（本地假服务器）；备份往返（值的类型、Key 保留与否、本机状态、形象合并）、拒绝非备份文件和更新的格式、路径穿越；导出文字；模型列表的过滤和请求头、下线模型的识别；语音包换了文件（大小不同、内容不全、模型损坏、续传、404）；所有页面在全新安装和有记录时都能打开（Robolectric）。

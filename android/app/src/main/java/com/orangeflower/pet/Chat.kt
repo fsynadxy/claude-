@@ -142,6 +142,11 @@ data class Reply(
     val imageDropped: Boolean = false,
     /** The custom endpoint only worked with /v1 added; this is the address that worked. */
     val fixedBase: String? = null,
+    /** What she asked to remember or forget (taken out of [text]); see [Memories]. */
+    val remember: List<String> = emptyList(),
+    val forget: List<String> = emptyList(),
+    /** Lines like "她记下了：…", once [ChatClient.ask] has applied them. */
+    val memoryNotes: List<String> = emptyList(),
 )
 
 /** The server answered with an error status, or with something that is not JSON (a web page, say). */
@@ -346,6 +351,29 @@ object ChatStore {
         ChatImages.delete(c, pictures)
     }
 
+    /** A conversation as plain text, to share or keep. Expression tags are left out; pictures show as [图片]. */
+    fun transcript(
+        c: Context, cardId: String, sid: String, charName: String, userName: String, title: String,
+        now: Long = System.currentTimeMillis(),
+    ): String = buildString {
+        fun names(t: String) = t.replace("{{user}}", userName).replace("{{char}}", charName)
+        append("$charName · $title\n")
+        append("导出于 " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(now)) + "\n")
+        for (m in load(c, cardId, sid)) {
+            val who = when (m.role) {
+                "user" -> userName
+                "assistant" -> charName
+                else -> continue
+            }
+            val text = names(if (m.role == "assistant") Emotion.strip(m.content) else m.content).trim()
+            append("\n$who：")
+            if (m.image != null) append(if (text.isEmpty()) "[图片]" else "[图片] ")
+            append(text)
+            append("\n")
+            m.note?.lines()?.filter { it.isNotBlank() }?.forEach { append("（${names(it.trim())}）\n") }
+        }
+    }
+
     /** Every picture still referred to by some conversation (the rest can be cleaned up). */
     fun referencedImages(c: Context): Set<String> =
         prefs(c).all.filter { it.key.startsWith("msg:") }.values.filterIsInstance<String>()
@@ -379,7 +407,8 @@ object ChatClient {
 
     fun systemPrompt(c: Context, card: Card): String {
         val user = ChatConfig.userName(c)
-        return (card.persona.trim() + "\n\n" + PET_NOTE)
+        val memory = Memories.prompt(c, card.id)
+        return (card.persona.trim() + "\n\n" + PET_NOTE + if (memory.isEmpty()) "" else "\n\n" + memory)
             .replace("{{char}}", card.name)
             .replace("{{user}}", user)
     }
@@ -399,12 +428,15 @@ object ChatClient {
         history.add(Msg("user", userText, image = imageFile))
         ChatStore.save(app, card.id, history, sid)
         send(app, card, history, image) { result ->
-            result.onSuccess { reply ->
+            val final = result.map { reply ->
+                val notes = Memories.apply(app, card.id, Memories.Extracted(reply.text, reply.remember, reply.forget))
                 val h = ChatStore.load(app, card.id, sid)
-                h.add(Msg("assistant", reply.text, note = if (reply.imageDropped) NOTE_NO_VISION else null))
+                val note = (listOfNotNull(if (reply.imageDropped) NOTE_NO_VISION else null) + notes).joinToString("\n").ifEmpty { null }
+                h.add(Msg("assistant", reply.text, note = note))
                 ChatStore.save(app, card.id, h, sid)
+                reply.copy(memoryNotes = notes)
             }
-            done(result)
+            done(final)
         }
         return sid
     }
@@ -417,6 +449,11 @@ object ChatClient {
         val recent = history.takeLast(16)
         pool.execute {
             val result = runCatching { request(ep, system, recent, image) { name -> ChatImages.base64(app, name) } }
+                .map { reply ->
+                    // memory lines never reach the bubble, the voice or the stored chat
+                    val ex = Memories.extract(reply.text)
+                    reply.copy(text = ex.text, remember = ex.remember, forget = ex.forget)
+                }
             result.getOrNull()?.fixedBase?.let { fixed ->
                 if (ChatConfig.endpoint(app).base == ep.base) ChatConfig.setCustomBase(app, fixed)
             }
@@ -662,12 +699,15 @@ object ChatClient {
         }
     }
 
-    // ------------------------------------------------------------------ model list (custom endpoints)
+    // ------------------------------------------------------------------ model list
 
     class ModelList(val ids: List<String>, val fixedBase: String?)
 
-    /** Asks an endpoint which models it offers (GET …/models), trying /v1 as well. [done] runs on the main thread. */
-    fun listModels(format: String, rawBase: String, rawKey: String, done: (Result<ModelList>) -> Unit) {
+    /**
+     * Asks an endpoint which models it offers (GET …/models), with [tryV1] also below /v1 (typed addresses only).
+     * [done] runs on the main thread.
+     */
+    fun listModels(format: String, rawBase: String, rawKey: String, tryV1: Boolean = true, done: (Result<ModelList>) -> Unit) {
         val base = ChatConfig.normalizeBase(rawBase)
         val key = ChatConfig.cleanKey(rawKey)
         pool.execute {
@@ -675,7 +715,7 @@ object ChatClient {
                 try {
                     ModelList(modelsAt(format, base, key), null)
                 } catch (e: ApiError) {
-                    val alt = if (e.code == 404 || e.code == 405 || e.notJson) withV1(base) else null
+                    val alt = if (tryV1 && (e.code == 404 || e.code == 405 || e.notJson)) withV1(base) else null
                     if (alt == null) throw e
                     try { ModelList(modelsAt(format, alt, key), alt) } catch (e2: Exception) { throw e }
                 }
@@ -693,24 +733,45 @@ object ChatClient {
             conn.setRequestProperty("User-Agent", "ClauNiang/1.0")
             if (format == ChatConfig.FORMAT_ANTHROPIC) conn.setRequestProperty("anthropic-version", "2023-06-01")
             if (key.isNotEmpty()) {
-                conn.setRequestProperty("Authorization", "Bearer $key")
+                // same headers as a chat request: the official Anthropic API wants only x-api-key
+                if (format != ChatConfig.FORMAT_ANTHROPIC || !base.contains("api.anthropic.com")) {
+                    conn.setRequestProperty("Authorization", "Bearer $key")
+                }
                 if (format == ChatConfig.FORMAT_ANTHROPIC) conn.setRequestProperty("x-api-key", key)
             }
             val json = readJson(conn, conn.responseCode)
             val arr = json.optJSONArray("data") ?: json.optJSONArray("models") ?: throw ApiError(200, errorText(json))
-            return (0 until arr.length()).mapNotNull { i ->
+            val ids = (0 until arr.length()).mapNotNull { i ->
                 when (val v = arr.opt(i)) {
                     is JSONObject -> v.optString("id").ifBlank { v.optString("name") }
                     is String -> v
                     else -> null
                 }
-            }.filter { it.isNotBlank() }.distinct().sorted()
+            }.map { it.removePrefix("models/") }.filter { it.isNotBlank() }.distinct().sorted()
+            return ids.filterNot { notChat.containsMatchIn(it) }.ifEmpty { ids }
         } finally {
             conn.disconnect()
         }
     }
 
+    /** Models for speech, pictures, search indexes and the like: they can't chat, so the list leaves them out. */
+    private val notChat = Regex("embed|tts|whisper|dall-e|moderation|transcri|rerank|realtime|image|imagen|veo-|lyria|davinci|babbage|guard|-audio|audio-",
+        RegexOption.IGNORE_CASE)
+
     // ------------------------------------------------------------------ errors for people
+
+    private val modelGonePatterns = listOf(
+        Regex("^model:", RegexOption.IGNORE_CASE),   // Anthropic: "model: claude-…"
+        Regex("model.{0,80}(not found|does not exist|not exist|no longer|deprecated|decommissioned|retired|not a valid)", RegexOption.IGNORE_CASE),
+        Regex("(unknown|invalid|unsupported) model", RegexOption.IGNORE_CASE),
+        Regex("model_not_found|model_not_exist", RegexOption.IGNORE_CASE),
+        Regex("模型.{0,40}(不存在|下线|无效|无可用|不可用|找不到)"),
+        Regex("(无效|未知|不存在)的?模型"),
+    )
+
+    /** The service no longer has (or never had) the model asked for: retired, renamed or mistyped. */
+    internal fun modelGone(e: ApiError) =
+        e.code in listOf(400, 404, 410, 422, 503) && !e.notJson && modelGonePatterns.any { it.containsMatchIn(e.detail) }
 
     /** A readable reason for a failed request; with [detail] the raw message follows on its own line. */
     fun explain(e: Throwable, detail: Boolean = true): String {
@@ -726,6 +787,7 @@ object ChatClient {
                 e.code == 402 -> "账户余额不足"
                 e.code == 403 -> "没有权限：这个 Key 可能用不了这个模型，或者请求被服务商拦下了"
                 e.code == 429 -> "请求太频繁，或者额度用完了"
+                modelGone(e) -> "这个模型现在用不了：可能已经下线、改了名字，或者这个接口没有它。到设置里点“查询可用的模型”换一个"
                 e.notJson && e.detail.startsWith("<") -> "收到的是一个网页，不是接口数据：地址可能少了 /v1，或者填成了网站首页"
                 e.code == 404 -> "接口地址或模型名不对"
                 e.code >= 500 -> "服务商那边出错了，可以稍后再试"

@@ -52,6 +52,24 @@ class ChatStoreTest {
         assertTrue(ChatStore.load(c, "k", old).isEmpty())
     }
 
+    @Test fun transcriptReadsLikeAConversation() {
+        val c = FakeContext()
+        ChatStore.save(c, "k", listOf(
+            Msg("user", "看看这只猫", image = "p1.jpg"),
+            Msg("assistant", "【开心】好可爱（笑）\n是橘猫吧。", note = "她记下了：{{user}}喜欢猫"),
+            Msg("user", "", image = "p2.jpg"),
+        ))
+        val sid = ChatStore.currentId(c, "k")
+        val t = ChatStore.transcript(c, "k", sid, "Clau娘", "小明", "看猫", now = 0L)
+        val lines = t.lines()
+        assertEquals("Clau娘 · 看猫", lines[0])
+        assertTrue(lines[1].startsWith("导出于 "))
+        assertTrue(t, t.contains("\n小明：[图片] 看看这只猫\n"))
+        assertTrue(t, t.contains("\nClau娘：好可爱（笑）\n是橘猫吧。\n（她记下了：小明喜欢猫）\n"))
+        assertTrue(t, t.contains("\n小明：[图片]\n"))
+        assertFalse(t.contains("【开心】"))
+    }
+
     @Test fun deletingCurrentFallsBackAndRenameSticks() {
         val c = FakeContext()
         ChatStore.save(c, "k", listOf(Msg("user", "旧话题")))
