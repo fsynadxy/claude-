@@ -38,7 +38,7 @@ class VoiceDownloadService : Service() {
             }
             else -> {
                 startInForeground("准备下载语音包…", 0, 0)
-                if (id != null && id != current && !queue.contains(id) && VoicePacks.find(id) != null) {
+                if (id != null && id != current && !queue.contains(id) && VoicePacks.find(this, id)?.custom == false) {
                     queue.add(id)
                     VoiceDownloads.set(id, VoiceDownloads.State.Queued)
                 }
@@ -51,7 +51,7 @@ class VoiceDownloadService : Service() {
     private fun work() {
         while (true) {
             val id = queue.poll() ?: break
-            val pack = VoicePacks.find(id) ?: continue
+            val pack = VoicePacks.find(applicationContext, id)?.takeUnless { it.custom } ?: continue
             current = id
             cancelCurrent = false
             var lastNotify = 0L

@@ -13,7 +13,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-enum class VoiceKind { VITS, MATCHA, KOKORO, ASR }
+enum class VoiceKind { VITS, MATCHA, KOKORO, KITTEN, ASR }
 
 /** One file to fetch: a .tar.bz2 archive (extracted) or a single file saved as [saveAs]. */
 class VoiceDownload(val url: String, val sha256: String, val bytes: Long, val saveAs: String? = null)
@@ -47,9 +47,16 @@ class VoicePack(
     val heavy: Boolean = false,
     /** False for Chinese-only voices, which skip Latin letters (see Voice.chineseReading). */
     val readsEnglish: Boolean = true,
+    /** Imported by the user (see [CustomVoices]). */
+    val custom: Boolean = false,
+    /** Uses the built-in voice's espeak-ng data instead of its own. */
+    val sharedEspeak: Boolean = false,
+    val fars: List<String> = emptyList(),
+    val createdAt: Long = 0,
 ) {
     val downloadMb get() = (downloads.sumOf { it.bytes } / 1_048_576.0).let { Math.round(it).toInt() }
-    val builtin get() = downloads.isEmpty()
+    /** Ships inside the app (only 华燕). */
+    val builtin get() = downloads.isEmpty() && !custom
     val totalSpeakers get() = maxOf(1, speakers.size)
 }
 
@@ -62,7 +69,8 @@ object VoicePacks {
     private val zhFsts = listOf("phone.fst", "date.fst", "number.fst")
     private const val BAKER_NOTE = "训练数据来自标贝（BZNSYP）开源中文语音库，仅限非商业使用。"
 
-    val all: List<VoicePack> = listOf(
+    /** The voices that come with the app or can be downloaded. */
+    val catalog: List<VoicePack> = listOf(
         VoicePack(
             id = BUILTIN, name = "华燕",
             blurb = "内置的默认声音，温柔的中文女声，不用下载。",
@@ -99,8 +107,9 @@ object VoicePacks {
             note = "Matcha-TTS（icefall）+ Vocos 声码器。$BAKER_NOTE",
             kind = VoiceKind.MATCHA,
             downloads = listOf(
+                // re-uploaded upstream in 2026 (same files inside); the old pin made every download fail its check
                 VoiceDownload(TTS + "matcha-icefall-zh-baker.tar.bz2",
-                    "ae70096b19c6e283ea351a26b8a718ce6427c8bde8c1da22eb46a5478d39a69b", 75_455_267),
+                    "b28d670ed43a4af886e71004850cebda762cacb44c5b3b30790db7a13ab8e095", 75_448_415),
                 VoiceDownload(VOCODER + "vocos-22khz-univ.onnx",
                     "0574a135aa1db2de6e181050db2ec528496cacd4a4701fc5d7faf9f9804c0081", 53_884_024, saveAs = "vocoder.onnx"),
             ),
@@ -152,7 +161,12 @@ object VoicePacks {
         rename = mapOf("model.int8.onnx" to "model.onnx"),
     )
 
-    fun find(id: String?) = all.firstOrNull { it.id == id } ?: ASR.takeIf { it.id == id }
+    /** The catalog plus the voices the user imported. */
+    fun all(c: Context): List<VoicePack> = catalog + CustomVoices.list(c)
+
+    fun find(c: Context, id: String?): VoicePack? =
+        if (CustomVoices.isCustom(id)) CustomVoices.load(c, id!!)
+        else catalog.firstOrNull { it.id == id } ?: ASR.takeIf { it.id == id }
 
     /** Where a downloaded pack lives (the built-in voice is copied to files/tts by [Voice]). */
     fun dir(c: Context, id: String) = File(c.filesDir, "voices/$id")
@@ -335,7 +349,7 @@ object VoiceSettings {
     /** The selected pack, falling back to the built-in voice if it is not installed. */
     fun packId(c: Context): String {
         val id = prefs(c).getString("voice_pack", VoicePacks.BUILTIN) ?: VoicePacks.BUILTIN
-        val pack = VoicePacks.find(id) ?: return VoicePacks.BUILTIN
+        val pack = VoicePacks.find(c, id) ?: return VoicePacks.BUILTIN
         return if (VoicePacks.isInstalled(c, pack)) id else VoicePacks.BUILTIN
     }
 
@@ -355,7 +369,7 @@ object VoiceSettings {
     fun setRoute(c: Context, r: Int) = prefs(c).edit().putInt("voice_route", r).apply()
 
     fun choice(c: Context): VoiceChoice {
-        val pack = VoicePacks.find(packId(c)) ?: VoicePacks.all[0]
+        val pack = VoicePacks.find(c, packId(c)) ?: VoicePacks.catalog[0]
         return VoiceChoice(pack.id, sid(c, pack), speed(c) * pack.baseSpeed)
     }
 }

@@ -593,7 +593,7 @@ class MainActivity : Activity() {
 
     private fun showVoice() {
         val melo = VoiceDownloads.state(DefaultVoices.MELO)
-        voiceLabel.text = "当前声音：${VoicePacks.find(VoiceSettings.packId(this))?.name ?: "华燕"}" + when (melo) {
+        voiceLabel.text = "当前声音：${VoicePacks.find(this, VoiceSettings.packId(this))?.name ?: "华燕"}" + when (melo) {
             is VoiceDownloads.State.Running -> "（Melo 正在后台下载 ${melo.done * 100 / maxOf(1L, melo.total)}%）"
             is VoiceDownloads.State.Queued -> "（Melo 准备下载）"
             else -> ""

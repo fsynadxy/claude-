@@ -44,7 +44,7 @@ class TtsService : Service() {
                     send(reply, Message.obtain(null, MSG_DONE, gen, if (ok) 1 else 0).apply {
                         data = Bundle().apply { putString("error", Voice.error) }
                     })
-                })
+                }, strict = msg.data.getBoolean("strict"))
             }
         }
     }
@@ -114,23 +114,33 @@ object VoiceClient {
         }
     }
 
-    private fun choiceBundle(c: Context) = VoiceSettings.choice(c).let { ch ->
+    private fun choiceBundle(c: Context, choice: VoiceChoice? = null) = (choice ?: VoiceSettings.choice(c)).let { ch ->
         Bundle().apply { putString("pack", ch.pack); putInt("sid", ch.sid); putFloat("speed", ch.speed) }
     }
+
+    /** What she says when a voice is tried out. */
+    fun testLines(c: Context) =
+        if (CardStore.active(c).id == CardStore.CLAUDETTE_ID) listOf("嗯，我是 Claudette。", "这样说话，听得清吗？")
+        else listOf("你好呀，我是 Clau娘。", "这个声音，你喜欢吗？")
 
     fun prepare(c: Context) {
         ensureBound(c)
         send(Message.obtain(null, MSG_PREPARE).apply { data = choiceBundle(c) })
     }
 
-    fun speak(c: Context, parts: List<String>, onSentence: (Int, Float) -> Unit, onDone: (Boolean) -> Unit) {
+    /**
+     * Speaks [parts] with the chosen voice, or with [choice] when trying one out; [strict] reports a voice that
+     * fails to load instead of quietly using 华燕.
+     */
+    fun speak(c: Context, parts: List<String>, onSentence: (Int, Float) -> Unit, onDone: (Boolean) -> Unit,
+              choice: VoiceChoice? = null, strict: Boolean = false) {
         ensureBound(c)
         finishPending(false)
         gen++
         this.onSentence = onSentence
         this.onDone = onDone
         send(Message.obtain(null, MSG_SPEAK, gen, 0).apply {
-            data = choiceBundle(c).apply { putStringArrayList("parts", ArrayList(parts)) }
+            data = choiceBundle(c, choice).apply { putStringArrayList("parts", ArrayList(parts)); putBoolean("strict", strict) }
             replyTo = this@VoiceClient.replyTo
         })
     }

@@ -51,7 +51,7 @@ object Pairing {
         }
         var voice: VoicePack? = null
         var waiting: VoicePack? = null
-        val pack = voiceId?.let { VoicePacks.find(it) }
+        val pack = voiceId?.let { VoicePacks.find(c, it) }
         if (pack != null && pack.kind != VoiceKind.ASR) {
             if (VoicePacks.isInstalled(c, pack)) {
                 if (pack.id != VoiceSettings.packId(c)) {
@@ -87,7 +87,7 @@ object DefaultVoices {
 
     /** Starts the Melo download when it is due; calls [askOnMobileData] instead when only mobile data is around. */
     fun check(c: Context, askOnMobileData: (VoicePack) -> Unit) {
-        val pack = VoicePacks.find(MELO) ?: return
+        val pack = VoicePacks.find(c, MELO) ?: return
         val p = prefs(c)
         if (VoicePacks.isInstalled(c, pack) || p.getBoolean("auto_melo_off", false)) return
         val st = VoiceDownloads.state(MELO)

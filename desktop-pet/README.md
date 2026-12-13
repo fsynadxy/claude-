@@ -98,3 +98,12 @@ python3 tools/compose.py   # 统一画布，输出白底、透明、贴纸三个
 - 聊天里发图片（`ChatImages.kt`）：聊天窗口的 🖼 选图，长边缩到 1280 像素存成 JPEG（`files/chat_images`，不进云备份），以 `【图片】` 消息连同图片发送；紧接着的追问会再带上这张图。模型不收图片（4xx 或报错里提到 image / vision 等）时，自动去掉图片重发，并在消息里注明“图片没能发给你”，她会照实说没看到；聊天记录里显示“当前模型不支持识图”。同一个模型这次运行里之后直接不带图。删除对话时一并删除图片。
 - 自定义服务商：地址自动整理（全角标点、空格、缺 `https://`、贴了完整的 `/chat/completions`）；返回 404 或网页时自动试着补 `/v1`，成功后改好保存；Key 去掉空格、零宽字符和 `Bearer ` 前缀；自定义接口可以不填 Key（局域网的 Ollama、LM Studio 等），并允许 http；同主机的重定向会跟随；`<think>` 推理内容不显示；新增“查询这个接口有哪些模型”。错误信息改成能看懂的说明（域名、端口、证书、Key、额度、余额……）加原始信息。
 - 测试：用本地假服务器测补 /v1、网页回应、图片被拒后重发、两种格式带图、重定向、推理标签、模型列表；搭配的切换与记忆；图片缩放与清理。
+
+## 1.5.3
+- 导入自定义语音包（`CustomVoices.kt`）：“语音包”页面可以选压缩包或文件（`ACTION_OPEN_DOCUMENT`，可多选），也可以选文件夹（`ACTION_OPEN_DOCUMENT_TREE`）。格式按文件头判断：tar.bz2 / tar.gz / tar / zip 解开，7z / xz / rar 给出说明；路径不能跳出导入目录，文件数和解开后的大小都有上限，导入前先检查剩余空间。
+- 识别模型：直接读 ONNX 文件里的 `metadata_props`，不加载整个模型（`OnnxMeta`）。`model_type` 是 vits / matcha / kokoro / kitten 的照常加载；没有元数据但旁边有 Piper 的 `.onnx.json` 的，按 Piper 声音处理：从 `phoneme_id_map` 生成 `tokens.txt`，在模型末尾追加 sherpa-onnx 需要的元数据（`comment=piper`、`voice`、`has_espeak`、`n_speakers`、`sample_rate` 等），借用内置华燕的 espeak-ng 数据（只有中文和英文；其他语言请用自带 espeak-ng-data 的 sherpa-onnx 压缩包）。同一模型有多个版本时选 Matcha 的 3 步版、全精度版（超过 120 MB 才改用 int8）。Matcha 需要一起选上声码器（vocos / hifigan）。Git LFS 占位文件、训练用的 .pth / .ckpt、需要参考录音的克隆模型、一次选了好几个声音，都会给出具体说明。超过 20 MB 的 `.far` 规则文件不导入（aishell3 的有 173 MB，手机上太占内存），数字和日期由 `.fst` 处理。
+- 导入的声音存在 `files/voices/custom-xxxx`，用 `pack.json` 描述（类型、语言、采样率、声线名、词典、规则、是否借用内置 espeak、是否能读英文），可以改名、删除。`VoicePacks.find` 需要 Context，`VoicePacks.all(c)` 是内置目录加导入的声音。新增 Kitten 的加载，Matcha 也可以用 espeak-ng 数据，规则支持 `.far`。
+- 试一个导入的声音时用严格模式：加载失败就报告原因，不悄悄换成华燕；“使用”时先试读一句，没出声就换回原来的声音。加载导入的模型前先写一个标记文件，加载完删掉；下次还在说明上次加载时语音进程崩溃了，不再自动加载，手动试听时才重试。
+- 声线超过 16 个时用滑条选。
+- “标贝”的上游压缩包重新上传过，更新了固定的 SHA-256 和大小（之前的下载会一直校验失败）。
+- 测试：ONNX 元数据读写；Piper 转换（tokens 的空格符号、元数据、语速）；Matcha 选步数和声码器；Kokoro zip 自带 espeak；路径穿越；各种拒绝的说明；改名、使用、删除后的回退。另外用 sherpa-onnx 1.13.8 实际加载了导入后的 Piper 华燕、Matcha 标贝、VITS aishell3、Kitten nano：都能出声，Piper 华燕转换后的输出和内置华燕逐采样一致。

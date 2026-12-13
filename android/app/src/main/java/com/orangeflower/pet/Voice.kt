@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsKittenModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsMatchaModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
@@ -40,6 +41,8 @@ object Voice {
     /** The pack asked for when the engine was loaded, and the one actually running (built-in on fallback). */
     @Volatile private var requestedPack: String? = null
     @Volatile private var actualPack: String? = null
+    /** The running pack's description (null for the built-in voice). */
+    @Volatile private var actualInfo: VoicePack? = null
     @Volatile private var fallbackAt = 0L
     @Volatile var error: String? = null
         private set
@@ -57,8 +60,8 @@ object Voice {
     }
 
     /** The engine for [packId], loading it (and dropping another one) if needed; null if unavailable. */
-    private fun ensureEngine(app: Context, packId: String): OfflineTts? {
-        val settled = actualPack == packId || System.currentTimeMillis() - fallbackAt < 20_000
+    private fun ensureEngine(app: Context, packId: String, retry: Boolean = false): OfflineTts? {
+        val settled = actualPack == packId || (!retry && System.currentTimeMillis() - fallbackAt < 20_000)
         if (requestedPack == packId && settled) tts?.let { return it }
         tts?.let {
             try { it.release() } catch (_: Throwable) {}
@@ -66,19 +69,29 @@ object Voice {
         tts = null
         requestedPack = null
         actualPack = null
-        val pack = VoicePacks.find(packId)
+        actualInfo = null
+        val pack = VoicePacks.find(app, packId)
+        // an imported model that took the whole speech process down last time isn't tried again by itself
+        val marker = if (pack != null && pack.custom) CustomVoices.loadingMarker(app, pack.id) else null
         val fromPack = if (pack != null && !pack.builtin) {
-            try {
+            if (marker != null && marker.exists()) {
+                error = "语音包「${pack.name}」上次加载时让语音进程崩溃了，先用内置声音。可以在语音包页面点“试听”再试一次。"
+                null
+            } else try {
+                marker?.writeText(System.currentTimeMillis().toString())
                 loadPack(app, pack)
             } catch (e: Throwable) {
                 error = "语音包「${pack.name}」加载失败，先用内置声音：" + (e.message ?: e.javaClass.simpleName)
                 null
+            } finally {
+                marker?.delete()
             }
         } else null
         if (fromPack != null) {
             tts = fromPack
             requestedPack = packId
             actualPack = packId
+            actualInfo = pack
             error = null
             return fromPack
         }
@@ -97,7 +110,9 @@ object Voice {
         }
     }
 
-    private fun loadBuiltin(app: Context): OfflineTts {
+    /** The built-in voice's files (copied out of the APK on first use); imported voices may borrow its espeak-ng data. */
+    @Synchronized
+    private fun builtinDir(app: Context): File {
         val dir = File(app.filesDir, ASSET_DIR)
         val marker = File(dir, ".version")
         if (!marker.exists() || marker.readText() != VERSION) {
@@ -105,6 +120,11 @@ object Voice {
             copyAssets(app, ASSET_DIR, dir)
             marker.writeText(VERSION)
         }
+        return dir
+    }
+
+    private fun loadBuiltin(app: Context): OfflineTts {
+        val dir = builtinDir(app)
         val config = OfflineTtsConfig(
             model = OfflineTtsModelConfig(
                 vits = OfflineTtsVitsModelConfig(
@@ -127,18 +147,19 @@ object Voice {
         fun f(name: String) = File(dir, name).absolutePath
         fun optional(name: String) = File(dir, name).let { if (it.exists()) it.absolutePath else "" }
         val lexicon = pack.lexicons.joinToString(",") { f(it) }
+        val espeak = if (pack.sharedEspeak) File(builtinDir(app), "espeak-ng-data").absolutePath else optional("espeak-ng-data")
         val model = when (pack.kind) {
             VoiceKind.VITS -> OfflineTtsModelConfig(
                 vits = OfflineTtsVitsModelConfig(
                     model = f("model.onnx"), lexicon = lexicon, tokens = f("tokens.txt"),
-                    dataDir = optional("espeak-ng-data"), dictDir = optional("dict"),
+                    dataDir = espeak, dictDir = optional("dict"),
                 ),
                 numThreads = pack.threads, debug = false, provider = "cpu",
             )
             VoiceKind.MATCHA -> OfflineTtsModelConfig(
                 matcha = OfflineTtsMatchaModelConfig(
                     acousticModel = f("model.onnx"), vocoder = f("vocoder.onnx"), lexicon = lexicon,
-                    tokens = f("tokens.txt"), dictDir = optional("dict"),
+                    tokens = f("tokens.txt"), dataDir = espeak, dictDir = optional("dict"),
                 ),
                 numThreads = pack.threads, debug = false, provider = "cpu",
             )
@@ -146,7 +167,13 @@ object Voice {
             VoiceKind.KOKORO -> OfflineTtsModelConfig(
                 kokoro = OfflineTtsKokoroModelConfig(
                     model = f("model.onnx"), voices = f("voices.bin"), tokens = f("tokens.txt"),
-                    dataDir = f("espeak-ng-data"), lexicon = lexicon, dictDir = optional("dict"),
+                    dataDir = espeak, lexicon = lexicon, dictDir = optional("dict"),
+                ),
+                numThreads = pack.threads, debug = false, provider = "cpu",
+            )
+            VoiceKind.KITTEN -> OfflineTtsModelConfig(
+                kitten = OfflineTtsKittenModelConfig(
+                    model = f("model.onnx"), voices = f("voices.bin"), tokens = f("tokens.txt"), dataDir = espeak,
                 ),
                 numThreads = pack.threads, debug = false, provider = "cpu",
             )
@@ -154,6 +181,7 @@ object Voice {
         val config = OfflineTtsConfig(
             model = model,
             ruleFsts = pack.fsts.joinToString(",") { f(it) },
+            ruleFars = pack.fars.joinToString(",") { f(it) },
             maxNumSentences = 1,
         )
         return OfflineTts(null, config)
@@ -215,16 +243,23 @@ object Voice {
     /**
      * Speaks [parts] in order. [onSentence] gets (index, seconds) when sentence index starts playing;
      * [onDone] fires after the last one (or right away, with ok = false, if the voice is unavailable).
+     * With [strict] (trying out a voice) a pack that fails to load is reported instead of falling back to 华燕.
      */
-    fun speak(c: Context, parts: List<String>, choice: VoiceChoice, onSentence: (Int, Float) -> Unit, onDone: (Boolean) -> Unit) {
+    fun speak(c: Context, parts: List<String>, choice: VoiceChoice, onSentence: (Int, Float) -> Unit, onDone: (Boolean) -> Unit,
+              strict: Boolean = false) {
         val app = c.applicationContext
         val gen = generation.incrementAndGet()
         val queue = LinkedBlockingQueue<Chunk>()
         synthThread.execute {
           try {
-            val engine = ensureEngine(app, choice.pack)
+            val engine = ensureEngine(app, choice.pack, retry = strict)
             val asked = actualPack == choice.pack
-            val readsEnglish = VoicePacks.find(actualPack)?.readsEnglish ?: true
+            val readsEnglish = actualInfo?.readsEnglish ?: true
+            if (strict && !asked) {
+                if (error == null) error = "这个声音没能加载"
+                queue.put(Chunk(gen, -1, "", null, 0))
+                return@execute
+            }
             val sid = if (asked) choice.sid.coerceIn(0, maxOf(1, engine?.numSpeakers() ?: 1) - 1) else 0
             val speed = (if (asked) choice.speed else VoiceSettingsDefaults.BUILTIN_SPEED).coerceIn(0.5f, 2f)
             if (engine == null) {
