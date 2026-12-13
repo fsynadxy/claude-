@@ -305,7 +305,12 @@ class MainActivity : Activity() {
                         .setNegativeButton("取消", null)
                         .show()
                 }.onFailure { e ->
-                    testResult.text = "没查到：${ChatClient.explain(e)}\n有的接口不提供模型列表，那就照服务商的说明直接填模型名，再点“保存并测试”。"
+                    val noList = e is ApiError && (e.code == 404 || e.code == 405 || e.notJson)
+                    testResult.text = if (!custom && noList) {
+                        "${asked.label} 没有提供模型列表。模型名请照服务商控制台里的写法填，再点“保存并测试”。"
+                    } else {
+                        "没查到：${ChatClient.explain(e)}\n有的接口不提供模型列表，那就照服务商的说明直接填模型名，再点“保存并测试”。"
+                    }
                 }
             }
         }
