@@ -86,6 +86,24 @@ class RemindersTest {
         assertEquals(1, notifications.allNotifications.size)
     }
 
+    @Test fun remindMeAgainInTenMinutes() {
+        val now = System.currentTimeMillis()
+        val r = Reminders.add(app, now + hour, "吃药", "Claudette", now)!!
+        alarms.fireAlarm(alarms.scheduledAlarms.single())
+        idle()
+        val posted = notifications.allNotifications.single()
+        val action = posted.actions.single()
+        assertEquals("10 分钟后再提醒", action.title.toString())
+        action.actionIntent.send()
+        idle()
+        val again = Reminders.list(app).single()
+        assertEquals("吃药", again.text)
+        assertEquals("Claudette", again.who)
+        assertTrue(again.at - System.currentTimeMillis() in (Reminders.SNOOZE_MS - 60_000L)..Reminders.SNOOZE_MS)
+        assertTrue(again.id != r.id)
+        assertTrue(notifications.allNotifications.isEmpty())   // the first one is put away
+    }
+
     @Test fun withoutExactAlarmsItIsStillSet() {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
         Reminders.add(app, System.currentTimeMillis() + hour, "出门", "")

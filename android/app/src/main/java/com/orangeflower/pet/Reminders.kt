@@ -27,7 +27,12 @@ object Reminders {
     private const val HORIZON = 400L * 86_400_000L
     private const val CHANNEL = "reminders"
     const val ACTION_FIRE = "com.orangeflower.pet.REMIND"
+    const val ACTION_SNOOZE = "com.orangeflower.pet.SNOOZE"
     const val EXTRA_ID = "id"
+    const val EXTRA_TEXT = "text"
+    const val EXTRA_WHO = "who"
+    /** "Remind me again" waits this long. */
+    const val SNOOZE_MS = 10 * 60_000L
 
     private fun prefs(c: Context) = c.getSharedPreferences("reminders", Context.MODE_PRIVATE)
 
@@ -161,6 +166,12 @@ object Reminders {
             c, 3, Intent(c, ChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
         )
         val text = r.text + if (late) "（原定 ${TimeWords.stamp(r.at, System.currentTimeMillis())}）" else ""
+        val snooze = PendingIntent.getBroadcast(
+            c, 100_000 + r.id,
+            Intent(c, ReminderReceiver::class.java).setAction(ACTION_SNOOZE)
+                .putExtra(EXTRA_ID, r.id).putExtra(EXTRA_TEXT, r.text).putExtra(EXTRA_WHO, r.who),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         nm.notify(1000 + r.id, Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_flower)
             .setContentTitle("${r.who.ifBlank { "Clau娘" }}提醒你")
@@ -171,7 +182,14 @@ object Reminders {
             .setCategory(Notification.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "10 分钟后再提醒", snooze).build())
             .build())
+    }
+
+    /** The "remind me again" button: the same thing once more, [SNOOZE_MS] from now. */
+    fun snooze(c: Context, id: Int, text: String, who: String, now: Long = System.currentTimeMillis()): Reminder? {
+        c.getSystemService(NotificationManager::class.java)?.cancel(1000 + id)
+        return add(c, now + SNOOZE_MS, text, who, now)
     }
 
     // ------------------------------------------------------------------ talking to the model
@@ -257,9 +275,16 @@ object Reminders {
 /** Alarms going off. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Reminders.ACTION_FIRE) return
-        val r = Reminders.take(context, intent.getIntExtra(Reminders.EXTRA_ID, -1)) ?: return
-        Reminders.fire(context, r, late = System.currentTimeMillis() - r.at > 10 * 60_000L)
+        when (intent.action) {
+            Reminders.ACTION_FIRE -> {
+                val r = Reminders.take(context, intent.getIntExtra(Reminders.EXTRA_ID, -1)) ?: return
+                Reminders.fire(context, r, late = System.currentTimeMillis() - r.at > 10 * 60_000L)
+            }
+            Reminders.ACTION_SNOOZE -> {
+                val text = intent.getStringExtra(Reminders.EXTRA_TEXT) ?: return
+                Reminders.snooze(context, intent.getIntExtra(Reminders.EXTRA_ID, -1), text, intent.getStringExtra(Reminders.EXTRA_WHO) ?: "")
+            }
+        }
     }
 }
 
