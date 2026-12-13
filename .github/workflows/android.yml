@@ -26,7 +26,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # dependencies are kept between runs on every branch (by default only the main branch saves them),
+      # so a build rarely has to fetch them from Maven Central, which turns busy runners away (HTTP 429)
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       # speech engine + voice model downloaded by the build (checksum-pinned in app/build.gradle.kts)
       - uses: actions/cache@v4
@@ -36,8 +40,16 @@ jobs:
 
       - name: Test and build release APK
         run: |
+          set -o pipefail
           chmod +x gradlew
-          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          # a download refused or cut off by a server is tried again; a failing test or compile error is not
+          for i in 1 2 3; do
+            if ./gradlew --no-daemon testReleaseUnitTest assembleRelease 2>&1 | tee build.log; then exit 0; fi
+            grep -qE "status code 429|Too Many Requests|Could not (GET|HEAD) |Read timed out|Connection reset" build.log || exit 1
+            [ "$i" = 3 ] && exit 1
+            echo "::warning::A download failed (try $i of 3); trying again in $((i * 90)) seconds"
+            sleep $((i * 90))
+          done
 
       # Release APKs carry the private Clau娘 key (see android/signing/sign-release.sh). The key is stored
       # encrypted in the repo; the CLAU_SIGNING_KEY repository secret unlocks it.
