@@ -87,6 +87,9 @@ android {
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+            // Android doesn't need it above minSdk 24, but some installers look only for a v1 signature
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
 
