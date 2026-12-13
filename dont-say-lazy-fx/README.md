@@ -1,48 +1,65 @@
-# Don't say "lazy" · 留白排版 · 动态字 歌词字幕
+# Don't say "lazy" · 聚散动态歌词字幕（v3）
 
-把歌词压进《轻音少女》ED「Don't say "lazy"」的视频（硬字幕）。整首单语，只用原词。
+把动态歌词压进《轻音少女》ED「Don't say "lazy"」的视频（硬字幕，单语原词）。
 
-## 效果
+## 动效词汇表
 
-- **按画面留白排版**：每一句都分析它播放期间的画面，在左下、右下、左上、右上、左右两侧竖排等位置里挑最空的一块，并且不和前两句重叠。
-- **自适应、克制的配色**：暗画面用白字配墨色晕边，亮画面用墨字配白色晕边。点缀色只用低饱和的灰粉、灰蓝、灰绿、沙色和灰紫，用在演唱进度细线等小地方。
-- **逐字点亮**：没唱到的字半透明，唱到时点亮并轻轻弹一下。字在屏幕上缓慢漂移，横排有时带一点倾斜。
-- **副歌主句做成海报式两行**：上行小字「Please don't say」，下行大字「"You are lazy"」。
-- **语义动态字**：
+入场和退场成对使用。每一句由“导演”根据句子性格、排版形状挑选，并尽量不和前几句重复。
 
-| 关键词 | 动效 |
-|---|---|
-| lazy | 字母依次犯困躺倒，飘出 zzz |
-| crazy | 放大，抽风般乱抖，停下后保持歪斜 |
-| 見えない | 唱到前是空心字，唱到才填实 |
-| バタ足 | 字上下交替扑腾 |
-| ピッチ（外れる） | 三个字高低错位，像走音 |
-| 赤点（Red Point） | 全片唯一的红色：盖一个红点，上方加注音 Red Point |
-| 美 | 放大，背后展开孔雀扇 |
-| 砕け / 割れた | 字裂成 4 块 / 2 块 |
-| 全力 | 放大并重击 |
-| 七変化 | 快速换色并翻转 |
-| 眠って / 休憩 / 翼 | 打瞌睡变暗 / 坐下沉 / 向上飞 |
-| 他人（ひと） | 注音 |
+| 入场 | 退场 | 说明 |
+|---|---|---|
+| 聚拢 gather | 飘散 scatter | 散在四周的字带缓动聚回原位；退场时向外飘散并化成粉尘。副歌主句固定用这一组 |
+| 旋涡 swirl | 卷走 vortex | 绕整句中心螺旋收拢 / 卷走 |
+| 粒子凝聚 particles | 化尘 dust | 光点先聚成字再弹出 / 字溶解成粉尘和花瓣 |
+| 波浪 wave | 上浮 float | 逐字从下方升起，带回弹 |
+| 景深 zoom | 穿镜 zoomout | 从镜头前推近对焦 / 冲出镜头 |
+| 坠落 drop | 落下 fall | 带重力加速，落地后回弹、压扁 |
+| 滑入 slide | 风吹 wind | 速度拉伸着滑入 / 被风吹走 |
+| 翻牌 flip | 翻走 flipout | 3D 翻转 |
+| 书写 write | 擦除 wipe | 逐字被“写”出来，带笔尖光点 |
+| 墨晕 ink | 墨散 inkout | 从模糊中晕开，像墨滴在纸上 |
+| 弧行 orbit | 弧去 orbitout | 沿拱形弧或微笑弧滑入 / 滑出 |
+| 解码 scramble | 飘散 scatter | 先闪过一串乱码再落定 |
+
+停留期间，整句字像水波一样轻轻起伏；演唱时逐字从左到右（竖排从上到下）扫亮；副歌句唱到时有细圆环扩散。
+
+**缓动的实现**：给每个字设一个 4 万像素外的旋转中心，转零点几度，看起来就近似直线平移。这样 `\t` 的加速参数就成了缓动曲线，ASS 里也能做出 ease-in、ease-out 和回弹。
+
+## 字体随句子性格
+
+- 主歌：Klee One，铅笔手写体，像课后笔记本上的字。
+- 四字熟语句（従順忠実、絶体絶命、五臓六腑……）：Noto Serif CJK JP 明朝。
+- 副歌：M PLUS 1 ExtraBold 配 Montserrat。
+- lazy / crazy：Dancing Script 花体。
+
+## 排版
+
+每句按画面留白自动选位置：横排（左下、右下、左上、右上等）、左右竖排、顶部拱形弧、底部微笑弧，副歌主句用双行海报式排版。画面暗用白字，画面亮用墨字。
+
+## 关键词动效
+
+- lazy：犯困躺倒，飘出 zzz。
+- crazy：乱抖。
+- 見えない：唱到前是空心字。
+- バタ足：上下扑腾。
+- ピッチ：高低错位，像走音。
+- 赤点：全片唯一的红色，盖一个红点，加注音 Red Point。
+- 美：背后开孔雀扇。
+- 砕け / 割れた：字碎开。
+- 七変化：快速换色并翻转。
+- 眠って：打瞌睡变暗。
 
 ## 流程
 
 ```bash
-# 1) Whisper 识别音轨（逐词时间戳）
-#    用 faster-whisper 的 medium / large-v3 各跑一遍，输出 JSON：[{start,end,text,words:[{s,e,w}]}]
-# 2) 歌词（每行一句）对齐到识别结果 → 逐字时间轴
-python3 align.py lyrics_raw.txt large.json medium.json > lyrics_timed.txt
-#    对不上的句子会在标准错误输出里列出，手动补时间
-# 3) 压制（自动分析画面留白）
-python3 dsl_fx.py burn lyrics_timed.txt -i src.mp4 -o out.mp4 --crf 17 --preset slow
-#    只渲染一段：--start 60 --dur 20；只要 ASS：dsl_fx.py build lyrics_timed.txt --video src.mp4 -o out.ass
+python3 align.py lyrics_raw.txt large.json medium.json > lyrics_timed.txt   # Whisper 识别结果 → 逐字时间轴
+python3 dsl_fx.py burn lyrics_timed.txt -i src.mp4 -o out.mp4 --crf 18 --preset slow
+python3 dsl_fx.py burn lyrics_timed.txt -i src.mp4 -o part.mp4 --start 60 --dur 20   # 只渲染一段
 ```
 
 歌词表格式：`start | end | layout | 文本`
 
+- `layout` 写 `auto` 就自动排版，也可以手动指定：`bl br bc tl tr tc ml mr`（横排）、`vl vr`（竖排）、`at ab`（拱形弧、微笑弧）。
 - 文本里用 `/` 分音节，`<厘秒>` 写时长；`他人（ひと）` 这种括号写法会渲染成注音。
-- `layout` 写 `auto` 就自动排版，也可以手动指定 `bl br bc tl tr tc ml mr vl vr`（b/t/m 是下/上/中，l/r/c 是左/右/居中，v 是竖排）。
-- 头部可以写 `@title`、`@title_sub`、`@title_time`、`@end_time`，用来显示片头和片尾的标题标签。
 
-依赖：Python 3、numpy、ffmpeg（含 libass）、Pillow；对齐还需要 pykakasi。
-字体：MotoyaLMaru（日文圆体）、Comfortaa（英文）、Noto Sans CJK（备用）。
+依赖：Python 3、numpy、Pillow、ffmpeg（含 libass）；对齐还需要 pykakasi 和 faster-whisper。
