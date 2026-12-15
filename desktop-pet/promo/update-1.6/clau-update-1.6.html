@@ -1,0 +1,1110 @@
+<title>Clau娘更新合集 1.5.2–1.6.0</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=ZCOOL+KuaiLe&display=swap">
+<style>
+/* One 16:9 white stage (the film), with a slim player bar under it. Single light look by design. */
+:root {
+  --page: #F4F0EB; --stage: #FFFFFF; --ink: #3B2620; --muted: #8A766B; --accent: #E0672C; --bar: #FFFFFF; --line: #E7DDD3;
+  --font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--page); color: var(--ink); font-family: var(--font-body); }
+.wrap { max-width: 1280px; margin: 0 auto; padding-block: 20px 32px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 12px; }
+.screen { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--stage); border-radius: 14px; overflow: hidden; box-shadow: 0 10px 40px rgba(59, 38, 32, 0.12); }
+canvas { display: block; width: 100%; height: 100%; }
+.play { position: absolute; inset: 0; display: grid; place-items: center; background: transparent; border: 0; cursor: pointer; }
+.play span { width: 84px; height: 84px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; box-shadow: 0 8px 24px rgba(224, 103, 44, 0.35); }
+.play svg { margin-left: 6px; }
+.bar { display: flex; align-items: center; gap: 12px; background: var(--bar); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.bar button { appearance: none; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; padding: 6px 8px; border-radius: 8px; white-space: nowrap; }
+.bar button:hover { background: var(--page); }
+.bar button:focus-visible, #seek:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#seek { flex: 1; min-width: 0; accent-color: var(--accent); }
+.time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+body.export .wrap { padding: 0; max-width: none; }
+body.export .bar, body.export .play { display: none; }
+body.export .screen { border-radius: 0; box-shadow: none; width: 1920px; height: 1080px; }
+</style>
+
+<div class="wrap">
+  <div class="screen">
+    <canvas id="c" width="1920" height="1080" aria-label="Clau娘更新合集动画（1.5.2 到 1.6.0）"></canvas>
+    <button class="play" id="bigplay" aria-label="播放"><span><svg width="34" height="38" viewBox="0 0 34 38" aria-hidden="true"><path d="M2 2 L32 19 L2 36 Z" fill="#FFFFFF"/></svg></span></button>
+  </div>
+  <div class="bar">
+    <button id="toggle" type="button">播放</button>
+    <input id="seek" type="range" min="0" max="115" step="0.01" value="2.6" aria-label="进度">
+    <span class="time" id="time">0:02 / 1:55</span>
+    <button id="replay" type="button">从头播放</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const W = 1920, H = 1080;
+  const cv = document.getElementById("c");
+  const ctx = cv.getContext("2d");
+  const exportMode = location.search.indexOf("export") >= 0;
+  if (exportMode) document.body.classList.add("export");
+
+  const C = {
+    ink: "#3B2620", muted: "#8A766B", accent: "#E0672C", accentSoft: "#FCE6D8", paper: "#FFF9F3",
+    bubble: "rgba(43,33,29,0.95)", bubbleLine: "#F3E2D2", bubbleText: "#FFF8F0", bezel: "#2B211D", line: "#E7DDD3",
+    mine: "#FBE2D1", app: "#C9561C",
+  };
+  const BODY = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
+  const DISPLAY = '"ZCOOL KuaiLe", "Noto Sans SC", sans-serif';
+
+  // ---------------------------------------------------------------- assets: "a" = Clau娘, "b" = Claudette (shared with the 1.3–1.5.1 film)
+  const ASSETS = "../update/assets/";
+  const SETS = {
+    a: { idle: 1, blink: 2, talk: 2, poke: 1, think: 1, shy: 1, happy: 4, fly: 4, land: 4, wave: 4, curtsy: 4, tea: 4 },
+    b: { idle: 1, blink: 2, talk: 2, poke: 1, think: 1, happy: 4, fly: 4, land: 4, wave: 4, curtsy: 4, read: 4 },
+  };
+  const FX = ["notice", "heart", "flower", "sparkle", "dots", "question", "exclaim", "music"];
+  const img = {};
+  const loads = [];
+  function load(key, src) {
+    const im = new Image();
+    loads.push(new Promise((res) => { im.onload = res; im.onerror = res; }));
+    im.src = src; img[key] = im;
+  }
+  for (const [skin, set] of Object.entries(SETS)) for (const [name, n] of Object.entries(set)) {
+    for (let i = 1; i <= n; i++) load(`${skin}:${name}_${i}`, `${ASSETS}${skin === "b" ? "c_" : ""}${name}_${String(i).padStart(2, "0")}.webp`);
+  }
+  for (const f of FX) load("fx_" + f, `${ASSETS}fx_${f}.webp`);
+  load("avatar", ASSETS + "avatar.webp");
+
+  // ---------------------------------------------------------------- the timeline (film seconds)
+  // S1 1.5.2 looks bring their card and voice · S2 1.5.2 pictures · S3 1.5.3 imported voices ·
+  // S4 1.6.0 memories · S5 reminders · S6 time and another answer · S7 backup · S8 the rest · E0 ending
+  const S1 = 7.8, S2 = 18.6, S3 = 29.8, S4 = 42.4, S5 = 59.8, S6 = 73.8, S7 = 85.2, S8 = 97.8, E0 = 105.4;
+  const DURATION = E0 + 9.4;
+  // voice lines: [start, duration, text, who, where]
+  const VOICE = {
+    v0: [1.5, 3.84, "又见面啦。这几个版本，我们多了不少新本事。", "a", "stage"],
+    v1: [S1 + 5.4, 3.68, "换成我了。说话的声音和脾气，也都换过来了。", "b", "phone"],
+    v2: [S2 + 5.0, 2.79, "这只猫挺胖的，抱起来肯定很暖和。", "b", "phone"],
+    v3: [S3 + 7.4, 1.82, "这是你导入的声音。", "b", "phone"],
+    v4: [S3 + 9.9, 2.07, "嗯……还是我自己的声音好听。", "b", "phone"],
+    v5: [S4 + 7.8, 0.95, "好，记住了。", "a", "phone"],
+    v6: [S4 + 11.0, 3.32, "西红柿鸡蛋面怎么样？记得别放香菜。", "a", "phone"],
+    v7: [S5 + 1.6, 2.21, "好，明天早上八点叫你。", "a", "phone"],
+    v8: [S5 + 8.6, 2.15, "提醒你一下：出门记得带伞。", "a", "phone"],
+    v9: [S6 + 3.4, 1.74, "都一点多了，早点睡吧。", "a", "phone"],
+    v10: [S6 + 7.0, 1.98, "很晚啦，明天再聊，好不好？", "a", "phone"],
+    v11: [S7 + 9.6, 2.51, "我回来啦。聊过的，都还记得。", "a", "phone"],
+    v12: [E0 + 2.0, 2.01, "谢谢你一直陪着我们。", "a", "end"],
+    v13: [E0 + 4.6, 1.51, "需要的话，就叫我们。", "b", "end"],
+  };
+  const VOICE_TAG = { v1: "Melo 中英", v3: "导入的声音 · 声线 34" };
+  function cues() { return Object.entries(VOICE).map(([k, v]) => [k, v[0], v[1]]); }
+  const audio = {};
+  if (!exportMode) for (const k of Object.keys(VOICE)) { const a = new Audio(`audio/${k}.mp3`); a.preload = "auto"; audio[k] = a; }
+
+  // ---------------------------------------------------------------- math
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const prog = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+  const inOut = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+  const outCubic = (k) => 1 - Math.pow(1 - k, 3);
+  const inCubic = (k) => k * k * k;
+  const outBack = (k) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
+  const between = (t, a, b) => t >= a && t < b;
+  const loopIdx = (t, t0, fps) => Math.max(0, Math.floor((t - t0) * fps));
+  const onceIdx = (t, t0, fps, n) => Math.min(n - 1, Math.max(0, Math.floor((t - t0) * fps)));
+  const talking = (k, t) => between(t, VOICE[k][0], VOICE[k][0] + VOICE[k][1]);
+  const fade = (t, a0, a1, b0, b1) => Math.min(outCubic(prog(t, a0, a1)), 1 - prog(t, b0, b1));
+
+  // ---------------------------------------------------------------- layout
+  const PHONE = { x: 1050, y: 60, w: 500, h: 960, r: 72 };
+  const SCR = { x: 1066, y: 76, w: 468, h: 928, r: 58 };
+  const GROUND = SCR.y + SCR.h - 44;
+  const PS = 0.36;
+  const CX = SCR.x + SCR.w / 2;
+  const BIG = { x: 960, y: 900, s: 0.7 };
+  const PANEL_TOP = SCR.y + 470;                 // top of the chat panel
+  const PHONE_ON = [6.0, E0 - 0.8];               // phone fades in / out
+  const OUT = { x: 790, y: 900, s: 0.62 };        // where Clau娘 stands in the ending
+  const TOAST_Y = SCR.y + 470;                    // toasts sit well above her head and her speech bubble
+
+  // ---------------------------------------------------------------- the pet over time
+  const SWAPS = [S1 + 2.6, S4 + 1.1];             // a -> b (Claudette's look), b -> a (back to Clau娘)
+  const skinAt = (t) => (t >= SWAPS[0] + 0.3 && t < SWAPS[1] + 0.3 ? "b" : "a");
+  // [up, down]: she stands on the chat panel in between
+  const PANEL_STAYS = [[S2 + 0.7, S2 + 10.4], [S4 + 4.5, S5 + 5.2], [S6 + 0.9, S6 + 10.6]];
+  const GONE = [S7 + 3.9, S7 + 8.9];              // on the new phone, until the backup is restored
+
+  function swapPose(t, p) {
+    for (const s0 of SWAPS) {
+      if (between(t, s0, s0 + 0.3)) { p.pop = lerp(1, 0.2, inCubic(prog(t, s0, s0 + 0.3))); p.alpha = 1 - prog(t, s0 + 0.15, s0 + 0.3); return true; }
+      if (between(t, s0 + 0.3, s0 + 0.7)) { p.pop = outBack(prog(t, s0 + 0.3, s0 + 0.7)); p.alpha = prog(t, s0 + 0.3, s0 + 0.4); return true; }
+      if (between(t, s0 + 0.7, s0 + 1.7)) { p.anim = "curtsy"; p.i = onceIdx(t, s0 + 0.7, 4, 4); return true; }
+    }
+    return false;
+  }
+  function panelPose(t, p) {
+    for (const [u, d] of PANEL_STAYS) {
+      if (between(t, u, u + 0.6)) { const k = inOut(prog(t, u, u + 0.6)); Object.assign(p, { anim: "fly", i: loopIdx(t, u, 10), y: lerp(GROUND, PANEL_TOP, k) - Math.sin(k * Math.PI) * 60 }); return true; }
+      if (between(t, u + 0.6, u + 1.0)) { Object.assign(p, { anim: "land", i: onceIdx(t, u + 0.6, 10, 4), y: PANEL_TOP }); return true; }
+      if (between(t, u + 1.0, d)) { p.y = PANEL_TOP; return false; }
+      if (between(t, d, d + 0.5)) { const k = inCubic(prog(t, d, d + 0.5)); Object.assign(p, { anim: "fly", i: loopIdx(t, d, 10), y: lerp(PANEL_TOP, GROUND, k) }); return true; }
+      if (between(t, d + 0.5, d + 0.9)) { Object.assign(p, { anim: "land", i: onceIdx(t, d + 0.5, 10, 4) }); return true; }
+    }
+    return false;
+  }
+  function pet(t) {
+    const p = { skin: skinAt(t), anim: "idle", i: 0, x: CX, y: GROUND, s: PS, flip: false, rot: 0, pivot: 0.975, alpha: 1, pop: 1, talk: false };
+    for (const [k, v] of Object.entries(VOICE)) if (v[3] === p.skin && v[4] !== "end" && talking(k, t)) p.talk = true;
+    // intro on the open stage, then into the phone
+    if (t < 6.2) {
+      Object.assign(p, { x: BIG.x, y: BIG.y, s: BIG.s, alpha: outCubic(prog(t, 0, 0.5)) });
+      if (between(t, 0.35, 1.5)) { p.anim = "curtsy"; p.i = onceIdx(t, 0.35, 3.6, 4); }
+      return p;
+    }
+    if (t < 7.3) {
+      const k = inOut(prog(t, 6.2, 7.3));
+      Object.assign(p, { anim: "fly", i: loopIdx(t, 6.2, 9), x: lerp(BIG.x, CX, k), y: lerp(BIG.y, GROUND, k) - Math.sin(k * Math.PI) * 120, s: lerp(BIG.s, PS, k) });
+      return p;
+    }
+    if (t < 7.8) { p.anim = "land"; p.i = onceIdx(t, 7.3, 8, 4); return p; }
+    // out of the phone for the ending
+    if (t >= E0 - 1.2) {
+      const k = inOut(prog(t, E0 - 1.2, E0 - 0.2));
+      Object.assign(p, { anim: "fly", i: loopIdx(t, E0 - 1.2, 9), x: lerp(CX, OUT.x, k), y: lerp(GROUND, OUT.y, k) - Math.sin(k * Math.PI) * 140, s: lerp(PS, OUT.s, k) });
+      if (t >= E0 - 0.2) { Object.assign(p, { anim: "land", i: onceIdx(t, E0 - 0.2, 8, 4), x: OUT.x, y: OUT.y, s: OUT.s }); }
+      return p;
+    }
+    // the new phone in the backup scene
+    if (between(t, GONE[0], GONE[0] + 0.3)) { p.pop = lerp(1, 0.3, inCubic(prog(t, GONE[0], GONE[0] + 0.3))); p.alpha = 1 - prog(t, GONE[0] + 0.1, GONE[0] + 0.3); return p; }
+    if (between(t, GONE[0] + 0.3, GONE[1])) { p.alpha = 0; return p; }
+    if (between(t, GONE[1], GONE[1] + 0.4)) { p.pop = outBack(prog(t, GONE[1], GONE[1] + 0.4)); p.alpha = prog(t, GONE[1], GONE[1] + 0.1); return p; }
+    if (between(t, GONE[1] + 0.4, GONE[1] + 1.4)) { p.anim = "curtsy"; p.i = onceIdx(t, GONE[1] + 0.4, 4, 4); return p; }
+    if (swapPose(t, p)) return p;
+    if (panelPose(t, p)) return p;
+    // little gestures
+    if (between(t, S1 + 9.3, S1 + 10.7)) { p.anim = "read"; p.i = loopIdx(t, S1 + 9.3, 3) % 4; return p; }
+    if (between(t, S2 + 8.2, S2 + 9.0)) { p.anim = "happy"; p.i = loopIdx(t, S2 + 8.2, 8) % 4; return p; }
+    if (between(t, S3 + 9.3, S3 + 9.9)) { p.anim = "think"; return p; }
+    if (between(t, S4 + 9.0, S4 + 9.6)) { p.anim = "happy"; p.i = loopIdx(t, S4 + 9.0, 8) % 4; return p; }
+    if (between(t, S5 + 8.3, S5 + 8.6)) { p.anim = "poke"; return p; }
+    if (between(t, S5 + 10.9, S5 + 11.9)) { p.anim = "wave"; p.i = loopIdx(t, S5 + 10.9, 6) % 4; return p; }
+    if (between(t, S6 + 7.0, S6 + 8.6)) { p.anim = "shy"; return p; }
+    if (between(t, S8 + 0.8, E0 - 1.4)) { p.anim = "tea"; p.i = Math.min(3, loopIdx(t, S8 + 0.8, 1.2) % 5); return p; }
+    return p;
+  }
+
+  function drawPetAt(t, p) {
+    if (!p || p.alpha <= 0.01) return p;
+    const set = SETS[p.skin];
+    let key = `${p.skin}:${p.anim}_${(p.i % (set[p.anim] || 1)) + 1}`;
+    if (p.anim === "idle") {
+      if (p.talk) {
+        const m = Math.floor(t * 11) % 4;
+        key = `${p.skin}:` + (m === 2 ? "talk_1" : m === 0 ? "idle_1" : "talk_2");
+      } else {
+        const b = ((t + (p.skin === "b" ? 1.7 : 0)) * 1000 % 3700) / 1000;
+        if (b < 0.06 || between(b, 0.16, 0.22)) key = `${p.skin}:blink_1`;
+        else if (b < 0.16) key = `${p.skin}:blink_2`;
+      }
+    }
+    const im = img[key];
+    if (!im || !im.width) return p;
+    const s = p.s * p.pop;
+    const breath = p.anim === "idle" && !p.talk ? 0.008 * Math.sin(t * 2 * Math.PI / 3.2) : 0;
+    ctx.save();
+    ctx.globalAlpha *= p.alpha;
+    ctx.translate(p.x, p.y);
+    if (p.rot) { const py = -780 * p.s + 800 * p.s * p.pivot; ctx.translate(0, py); ctx.rotate(p.rot * Math.PI / 180); ctx.translate(0, -py); }
+    ctx.scale((p.flip ? -1 : 1) * s * (1 - breath * 0.5), s * (1 + breath));
+    ctx.drawImage(im, -320, -780, 640, 800);
+    ctx.restore();
+    return p;
+  }
+
+  // ---------------------------------------------------------------- effects over her head
+  const FXEV = [
+    [SWAPS[0] + 0.3, "sparkle", 1.2], [S1 + 9.4, "music", 1.3], [S2 + 5.2, "heart", 1.0], [S3 + 7.4, "music", 1.2], [S3 + 9.4, "dots", 0.8],
+    [SWAPS[1] + 0.3, "sparkle", 1.2], [S4 + 8.9, "notice", 0.8], [S4 + 11.2, "heart", 1.0], [S5 + 4.0, "notice", 0.8],
+    [S5 + 8.2, "exclaim", 0.8], [S6 + 3.5, "dots", 0.8], [S6 + 7.1, "heart", 1.0], [GONE[1], "sparkle", 1.2], [S8 + 1.2, "music", 1.6],
+  ];
+  function drawFx(t, p) {
+    if (!p || p.alpha <= 0.01) return;
+    for (const [t0, name, dur] of FXEV) {
+      if (t < t0 || t > t0 + dur) continue;
+      const im = img["fx_" + name]; if (!im || !im.width) continue;
+      const age = (t - t0) / dur;
+      const pop = age < 0.15 ? 0.6 + age / 0.15 * 0.4 : 1;
+      const a = age > 0.75 ? (1 - age) / 0.25 : 1;
+      const size = 800 * p.s * 0.13 * pop;
+      const k = size / Math.max(im.width, im.height);
+      const fx = p.x + 640 * p.s * 0.22, fy = p.y - 780 * p.s + 800 * p.s * 0.16 - age * 800 * p.s * 0.05;
+      ctx.save(); ctx.globalAlpha *= a;
+      ctx.drawImage(im, fx - im.width * k / 2, fy - im.height * k / 2, im.width * k, im.height * k);
+      ctx.restore();
+    }
+  }
+
+  // ---------------------------------------------------------------- drawing helpers
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function wrap(text, maxW) {
+    const tokens = text.match(/[A-Za-z0-9.\-_/:]+|./gu) || [];
+    const lines = []; let cur = "";
+    for (const tok of tokens) {
+      if (!cur && lines.length && "，。！？、；：）》」”".includes(tok)) { lines[lines.length - 1] += tok; continue; }
+      const test = cur + tok;
+      if (ctx.measureText(test).width > maxW && cur.trim()) {
+        if ("，。！？、；：）》」”".includes(tok)) { lines.push(test); cur = ""; continue; }
+        lines.push(cur); cur = tok === " " ? "" : tok;
+      } else cur = test;
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  function bubble(x, bottom, text, shown, alpha, fontPx, maxW, lo, hi, light) {
+    ctx.save();
+    ctx.font = `500 ${fontPx}px ${BODY}`;
+    const lines = wrap(text, maxW);
+    const lh = fontPx * 1.45;
+    let w = 0; for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
+    w = Math.max(w + 36, 90); const h = lines.length * lh + 26;
+    const bx = clamp(x - w / 2, lo, hi - w), by = bottom - h - 12;
+    ctx.globalAlpha *= alpha;
+    ctx.fillStyle = light ? C.mine : C.bubble; ctx.strokeStyle = light ? "#F2C4A6" : C.bubbleLine; ctx.lineWidth = 2;
+    rr(bx, by, w, h, 18); ctx.fill(); ctx.stroke();
+    if (!light) {
+      ctx.beginPath(); ctx.moveTo(x - 10, by + h - 1); ctx.lineTo(x, by + h + 12); ctx.lineTo(x + 10, by + h - 1); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x - 10, by + h); ctx.lineTo(x, by + h + 12); ctx.lineTo(x + 10, by + h); ctx.stroke();
+    }
+    ctx.fillStyle = light ? C.ink : C.bubbleText; ctx.textBaseline = "top"; ctx.textAlign = "left";
+    let left = shown;
+    lines.forEach((l, i) => {
+      const part = [...l].slice(0, Math.max(0, left)).join("");
+      left -= [...l].length;
+      ctx.fillText(part, bx + 18, by + 13 + i * lh + (lh - fontPx) / 2 - 2);
+    });
+    ctx.restore();
+    return { bx, by, w, h };
+  }
+  function headTop(p) { return p.y - (780 - 150) * p.s * p.pop; }
+  function pill(x, y, text, fontPx, fill, color, alpha, center) {
+    ctx.save(); ctx.globalAlpha *= alpha; ctx.font = `700 ${fontPx}px ${BODY}`;
+    const w = ctx.measureText(text).width + fontPx * 1.2, h = fontPx * 1.8;
+    const bx = center ? x - w / 2 : x;
+    ctx.fillStyle = fill; rr(bx, y - h / 2, w, h, h / 2); ctx.fill();
+    ctx.fillStyle = color; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText(text, bx + fontPx * 0.6, y + 1);
+    ctx.restore();
+    return w;
+  }
+  function button(x, y, w, h, label, filled, fontPx, pressed) {
+    ctx.save();
+    if (pressed) { ctx.translate(x + w / 2, y + h / 2); ctx.scale(0.94, 0.94); ctx.translate(-(x + w / 2), -(y + h / 2)); }
+    ctx.fillStyle = filled ? C.app : "#FFFFFF"; ctx.strokeStyle = C.app; ctx.lineWidth = 2;
+    rr(x, y, w, h, h / 2); ctx.fill(); if (!filled) ctx.stroke();
+    ctx.fillStyle = filled ? "#FFFFFF" : C.app; ctx.font = `700 ${fontPx}px ${BODY}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(label, x + w / 2, y + h / 2 + 1);
+    ctx.restore();
+  }
+  function textBtn(x, y, label, fontPx, pressed, align) {
+    ctx.save();
+    ctx.font = `500 ${fontPx}px ${BODY}`; ctx.textAlign = align || "left"; ctx.textBaseline = "middle";
+    if (pressed) { const w = ctx.measureText(label).width; ctx.fillStyle = C.accentSoft; rr((align === "right" ? x - w : x) - 10, y - fontPx, w + 20, fontPx * 2, 10); ctx.fill(); }
+    ctx.fillStyle = C.app; ctx.fillText(label, x, y + 1);
+    ctx.restore();
+  }
+  function petThumb(skin, x, y, h) {
+    const im = img[`${skin}:idle_1`]; if (!im || !im.width) return;
+    ctx.drawImage(im, x - h * 0.4, y, h * 0.8, h);
+  }
+  function toast(t, a0, a1, text) {
+    const a = fade(t, a0, a0 + 0.25, a1 - 0.35, a1);
+    if (a <= 0) return;
+    ctx.save(); ctx.globalAlpha *= a; ctx.font = `500 17px ${BODY}`;
+    const lines = wrap(text, SCR.w - 90);
+    let w = 0; for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
+    w += 40; const h = lines.length * 26 + 20;
+    ctx.fillStyle = "rgba(43,33,29,0.9)"; rr(CX - w / 2, TOAST_Y - h / 2, w, h, 20); ctx.fill();
+    ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    lines.forEach((l, i) => ctx.fillText(l, CX, TOAST_Y - h / 2 + 23 + i * 26));
+    ctx.restore();
+  }
+  // a dialog box in the middle of the phone; returns its rectangle (after the pop-in scale)
+  function dialogBox(t, a0, a1, w, h, y) {
+    const a = fade(t, a0, a0 + 0.25, a1 - 0.2, a1);
+    if (a <= 0) return null;
+    ctx.save(); ctx.globalAlpha *= a;
+    ctx.fillStyle = "rgba(43,33,29,0.32)"; ctx.fillRect(SCR.x, SCR.y, SCR.w, SCR.h);
+    const x = CX - w / 2;
+    const s = lerp(0.92, 1, outBack(prog(t, a0, a0 + 0.3)));
+    ctx.translate(CX, y + h / 2); ctx.scale(s, s); ctx.translate(-CX, -(y + h / 2));
+    ctx.fillStyle = "#FFFFFF"; rr(x, y, w, h, 24); ctx.fill();
+    return { x, y, w, h };
+  }
+  // a little orange cat, as a photo
+  function catPhoto(x, y, w, h) {
+    ctx.save();
+    rr(x, y, w, h, 12); ctx.clip();
+    const g = ctx.createLinearGradient(x, y, x, y + h);
+    g.addColorStop(0, "#DCEBF5"); g.addColorStop(1, "#F5E6D3");
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#E9D2B6"; ctx.fillRect(x, y + h * 0.72, w, h * 0.28);          // the sofa
+    const cx = x + w * 0.5, cy = y + h * 0.62;
+    ctx.fillStyle = "#F0A35E";
+    ctx.beginPath(); ctx.ellipse(cx, cy + h * 0.08, w * 0.3, h * 0.24, 0, 0, Math.PI * 2); ctx.fill();   // round body
+    ctx.beginPath(); ctx.arc(cx - w * 0.12, cy - h * 0.16, h * 0.17, 0, Math.PI * 2); ctx.fill();        // head
+    for (const dx of [-0.21, -0.03]) {
+      ctx.beginPath(); ctx.moveTo(cx + w * dx - 9, cy - h * 0.26); ctx.lineTo(cx + w * dx - 2, cy - h * 0.42); ctx.lineTo(cx + w * dx + 6, cy - h * 0.27); ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = "#D9823E"; ctx.lineWidth = 3;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(cx + w * 0.02 + i * 14, cy - h * 0.06); ctx.lineTo(cx + w * 0.06 + i * 14, cy + h * 0.1); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(cx + w * 0.27, cy + h * 0.2); ctx.quadraticCurveTo(cx + w * 0.42, cy + h * 0.05, cx + w * 0.36, cy - h * 0.12); ctx.stroke();   // tail
+    ctx.fillStyle = C.ink;
+    for (const dx of [-0.17, -0.07]) { ctx.beginPath(); ctx.arc(cx + w * dx, cy - h * 0.17, 2.6, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------- phone frame and home screen
+  function phoneAlpha(t) { return Math.min(prog(t, PHONE_ON[0], PHONE_ON[0] + 1), 1 - prog(t, PHONE_ON[1], PHONE_ON[1] + 0.8)); }
+  function phoneScale(t) { return lerp(0.94, 1, outCubic(prog(t, PHONE_ON[0], PHONE_ON[0] + 1))) * lerp(1, 0.94, prog(t, PHONE_ON[1], PHONE_ON[1] + 0.8)); }
+  /** Night over the home screen: the reminder's time-lapse and the late-night chat. */
+  function night(t) {
+    return Math.max(Math.min(prog(t, S5 + 6.0, S5 + 6.6), 1 - prog(t, S5 + 7.6, S5 + 8.2)),
+      Math.min(prog(t, S6 - 0.2, S6 + 0.4), 1 - prog(t, S6 + 10.8, S6 + 11.4)));
+  }
+  function drawWallpaper(t) {
+    const g = ctx.createLinearGradient(0, SCR.y, 0, SCR.y + SCR.h);
+    g.addColorStop(0, "#FFF7EF"); g.addColorStop(1, "#FBE3D1");
+    ctx.fillStyle = g; ctx.fillRect(SCR.x, SCR.y, SCR.w, SCR.h);
+    const cols = ["#F6C8A6", "#CFE3D4", "#D7DAF2", "#F3D3DF", "#F9E2A9", "#CDE6EE", "#F2CBB8", "#DCD3EE"];
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+      const x = SCR.x + 44 + c * 104, y = SCR.y + 110 + r * 120;
+      ctx.fillStyle = cols[r * 4 + c]; rr(x, y, 72, 72, 20); ctx.fill();
+      ctx.fillStyle = "rgba(59,38,32,0.18)"; rr(x + 12, y + 84, 48, 8, 4); ctx.fill();
+    }
+    const n = night(t);
+    if (n > 0) {
+      ctx.fillStyle = `rgba(28,30,64,${0.62 * n})`; ctx.fillRect(SCR.x, SCR.y, SCR.w, SCR.h);
+      ctx.fillStyle = `rgba(255,255,255,${0.8 * n})`;
+      for (const [sx, sy] of [[60, 420], [150, 380], [330, 400], [410, 450], [240, 470], [100, 520]]) { ctx.beginPath(); ctx.arc(SCR.x + sx, SCR.y + sy, 2, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+  function clockAt(t) {
+    if (between(t, S5 + 6.0, S5 + 8.0)) {
+      const k = inOut(prog(t, S5 + 6.6, S5 + 7.6));
+      const mins = Math.round(lerp(21 * 60 + 30, 32 * 60, k) / 5) * 5;
+      return `${Math.floor(mins / 60) % 24}:${String(mins % 60).padStart(2, "0")}`;
+    }
+    if (between(t, S5 + 8.0, S6)) return "8:00";
+    if (between(t, S6, S6 + 11.2)) return "1:12";
+    return "9:41";
+  }
+  function drawStatus(t) {
+    const dark = night(t) > 0.5;   // white text over the night sky
+    ctx.fillStyle = dark ? "#FFFFFF" : C.ink; ctx.font = `700 20px ${BODY}`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    ctx.fillText(clockAt(t), SCR.x + 40, SCR.y + 30);
+    ctx.fillStyle = dark ? "rgba(255,255,255,0.8)" : "rgba(59,38,32,0.75)";
+    rr(SCR.x + SCR.w - 78, SCR.y + 22, 36, 16, 5); ctx.fill();
+    for (let i = 0; i < 3; i++) { rr(SCR.x + SCR.w - 124 + i * 9, SCR.y + 34 - i * 5, 6, 6 + i * 5, 2); ctx.fill(); }
+    ctx.fillStyle = "rgba(59,38,32,0.35)"; rr(SCR.x + SCR.w / 2 - 70, SCR.y + SCR.h - 18, 140, 6, 3); ctx.fill();
+  }
+
+  // ---------------------------------------------------------------- S1 / S4: looks, each with its card and voice
+  const SKIN_SHOWS = [[S1 + 0.2, S2 - 0.1, 0], [S4 - 0.4, S4 + 4.0, 1]];
+  function drawSkins(t) {
+    for (const [a0, a1, which] of SKIN_SHOWS) {
+      const a = fade(t, a0, a0 + 0.4, a1 - 0.4, a1);
+      if (a <= 0) continue;
+      ctx.save(); ctx.globalAlpha *= a;
+      ctx.fillStyle = C.paper; ctx.fillRect(SCR.x, SCR.y, SCR.w, SCR.h);
+      ctx.fillStyle = C.ink; ctx.font = `700 26px ${BODY}`; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      ctx.fillText("形象", SCR.x + 24, SCR.y + 104);
+      const cur = skinAt(t);
+      const cards = [["a", "Clau娘", "搭配：Claude大小姐 · 华燕"], ["b", "Claudette", "搭配：Claudette · Melo 中英"], [null, "导入自己的形象", "一张立绘或一个素材包"]];
+      cards.forEach(([skin, name, sub], i) => {
+        const kin = outCubic(prog(t, a0 + 0.2 + i * 0.1, a0 + 0.6 + i * 0.1));
+        const x = SCR.x + 20, y = SCR.y + 126 + i * 136 + (1 - kin) * 20, w = SCR.w - 40, h = 122;
+        const on = skin === cur;
+        ctx.save(); ctx.globalAlpha *= kin;
+        const tapAt = which === 0 ? S1 + 2.4 : S4 + 0.9, target = which === 0 ? "b" : "a";
+        if (skin === target && between(t, tapAt - 0.05, tapAt + 0.15)) { ctx.translate(x + w / 2, y + h / 2); ctx.scale(0.97, 0.97); ctx.translate(-(x + w / 2), -(y + h / 2)); }
+        ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = on ? C.app : C.line; ctx.lineWidth = on ? 3 : 1.5; rr(x, y, w, h, 16); ctx.fill(); ctx.stroke();
+        if (skin) petThumb(skin, x + 56, y + 8, 106);
+        else { ctx.fillStyle = C.accentSoft; ctx.beginPath(); ctx.arc(x + 56, y + 61, 34, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = C.app; ctx.font = `900 34px ${BODY}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("+", x + 56, y + 62); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; }
+        ctx.fillStyle = on ? C.app : C.ink; ctx.font = `700 21px ${BODY}`; ctx.fillText(name + (on ? "  ·  正在使用" : ""), x + 112, y + 52);
+        ctx.fillStyle = C.muted; ctx.font = `400 16px ${BODY}`; ctx.fillText(sub, x + 112, y + 84);
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+    toast(t, S1 + 3.0, S1 + 5.3, "已换成 Claudette：角色卡和声音也一起换好了");
+    toast(t, S4 + 1.6, S4 + 4.2, "换回 Clau娘：华燕的声音和性格也回来了");
+  }
+
+  // ---------------------------------------------------------------- chats (S2, S4–S5, S6)
+  const LATE = S6 + 0.4;
+  const CHATS = [
+    { up: S2 + 0.2, down: S2 + 10.4, name: "Claudette", sub: "新对话", buttons: ["新话题", "对话", "换角色"], picture: true, msgs: [
+      { k: "pic", at: S2 + 3.8, text: "我家的猫，胖不胖？" },
+      { k: "her", at: S2 + 4.1, until: S2 + 5.0, text: "……", pending: true },
+      { k: "her", at: S2 + 5.0, text: VOICE.v2[2] },
+    ] },
+    { up: S4 + 4.0, down: S5 + 5.2, name: "Claude大小姐", sub: "新对话", buttons: ["新话题", "对话", "记忆", "换角色"], msgs: [
+      { k: "me", at: S4 + 6.4, text: "我不吃香菜哦" },
+      { k: "her", at: S4 + 6.9, until: S4 + 7.8, text: "……", pending: true },
+      { k: "her", at: S4 + 7.8, text: VOICE.v5[2] },
+      { k: "note", at: S4 + 8.9, text: "她记下了：你不吃香菜" },
+      { k: "time", at: S4 + 9.6, text: "三天后" },
+      { k: "me", at: S4 + 10.0, text: "晚饭吃什么好？" },
+      { k: "her", at: S4 + 10.4, until: S4 + 11.0, text: "……", pending: true },
+      { k: "her", at: S4 + 11.0, text: VOICE.v6[2] },
+      { k: "me", at: S5 + 0.6, text: "明早8点提醒我带伞" },
+      { k: "her", at: S5 + 1.0, until: S5 + 1.6, text: "……", pending: true },
+      { k: "her", at: S5 + 1.6, text: VOICE.v7[2] },
+      { k: "note", at: S5 + 4.0, text: "⏰ 12月16日 8:00 提醒你：带伞" },
+    ] },
+    { up: LATE, down: S6 + 10.6, name: "Claude大小姐", sub: "今天好累", buttons: ["新话题", "对话", "记忆", "换角色"], msgs: [
+      { k: "time", at: 0, text: "昨天 21:30" },
+      { k: "me", at: 0, text: "今天好累" },
+      { k: "her", at: 0, text: "辛苦啦，早点休息。" },
+      { k: "time", at: S6 + 2.4, text: "1:12" },
+      { k: "me", at: S6 + 2.4, text: "还不想睡" },
+      { k: "her", at: S6 + 2.8, until: S6 + 3.4, text: "……", pending: true },
+      { k: "her", at: S6 + 3.4, until: S6 + 6.2, text: VOICE.v9[2] },
+      { k: "link", at: S6 + 5.3, until: S6 + 6.2, text: "重新回答" },
+      { k: "her", at: S6 + 6.2, until: S6 + 7.0, text: "……", pending: true },
+      { k: "her", at: S6 + 7.0, text: VOICE.v10[2] },
+      { k: "link", at: S6 + 9.2, text: "重新回答" },
+    ] },
+  ];
+  const where = {};   // positions of things to tap, filled in while drawing
+  function msgSize(m) {
+    if (m.k === "time") return 30;
+    if (m.k === "note") return 30;
+    if (m.k === "link") return 32;
+    ctx.font = `400 18px ${BODY}`;
+    const lines = wrap(m.text, 300);
+    if (m.k === "pic") return 132 + 12 + (m.text ? 30 : 0) + 12;
+    return lines.length * 27 + 20 + 12;
+  }
+  function drawChatPanel(t) {
+    for (const chat of CHATS) {
+      const up = outCubic(prog(t, chat.up, chat.up + 0.5)), down = inCubic(prog(t, chat.down, chat.down + 0.4));
+      const k = up * (1 - down);
+      if (k <= 0) continue;
+      const top = lerp(SCR.y + SCR.h, PANEL_TOP, k);
+      ctx.save();
+      ctx.fillStyle = `rgba(43,33,29,${0.18 * k})`; ctx.fillRect(SCR.x, SCR.y, SCR.w, SCR.h);
+      ctx.fillStyle = C.paper; rr(SCR.x, top, SCR.w, SCR.h + 40, 26); ctx.fill();
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = C.ink; ctx.font = `700 22px ${BODY}`; ctx.fillText(chat.name, SCR.x + 24, top + 42);
+      ctx.fillStyle = C.muted; ctx.font = `400 16px ${BODY}`; ctx.fillText(chat.sub + "  ▾", SCR.x + 24, top + 66);
+      ctx.font = `500 17px ${BODY}`;
+      let bx = SCR.x + SCR.w - 20;
+      const pos = {};
+      for (let i = chat.buttons.length - 1; i >= 0; i--) { const l = chat.buttons[i]; const w = ctx.measureText(l).width; bx -= w; pos[l] = bx; bx -= 16; }
+      for (const l of chat.buttons) {
+        const x = pos[l], w = ctx.measureText(l).width;
+        if (l === "记忆") where.memory = [x + w / 2, top + 40];
+        const hot = l === "记忆" && between(t, S4 + 14.55, S4 + 14.8);
+        if (hot) { ctx.fillStyle = C.accentSoft; rr(x - 8, top + 22, w + 16, 34, 10); ctx.fill(); }
+        ctx.fillStyle = C.app; ctx.fillText(l, x, top + 46);
+      }
+      // messages, newest at the bottom; older ones scroll away
+      const visible = chat.msgs.filter((m) => t >= m.at && !(m.until !== undefined && t >= m.until));
+      const areaTop = top + 88, areaBottom = top + 350;
+      let total = 0; for (const m of visible) total += msgSize(m);
+      let y = areaTop + 8 - Math.max(0, total - (areaBottom - areaTop - 8));
+      ctx.save(); ctx.beginPath(); ctx.rect(SCR.x, areaTop, SCR.w, areaBottom - areaTop); ctx.clip();
+      for (const m of visible) {
+        const h = msgSize(m);
+        const ka = m.at > 0 ? outCubic(prog(t, m.at, m.at + 0.25)) : 1;
+        ctx.save(); ctx.globalAlpha *= ka; ctx.translate(0, (1 - ka) * 10);
+        drawMsg(m, y, t);
+        ctx.restore();
+        y += h;
+      }
+      ctx.restore();
+      // input row
+      const iw = SCR.w - (chat.picture ? 196 : 158);
+      ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = "#E6D8CC"; ctx.lineWidth = 1.5; rr(SCR.x + 20, top + 360, iw, 46, 23); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#A8978C"; ctx.font = `400 17px ${BODY}`; ctx.textBaseline = "middle"; ctx.fillText("和她说点什么……", SCR.x + 40, top + 384);
+      ctx.font = `400 22px ${BODY}`;
+      if (chat.picture) {
+        const px = SCR.x + 20 + iw + 10;
+        where.pic = [px + 13, top + 384];
+        if (between(t, S2 + 2.35, S2 + 2.6)) { ctx.fillStyle = C.accentSoft; ctx.beginPath(); ctx.arc(px + 13, top + 383, 20, 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillStyle = C.ink; ctx.fillText("🖼", px, top + 385);
+      }
+      ctx.fillStyle = C.ink; ctx.fillText("🎤", SCR.x + SCR.w - 124, top + 385);
+      where.send = [SCR.x + SCR.w - 54, top + 383];
+      button(SCR.x + SCR.w - 88, top + 360, 68, 46, "发送", true, 17, chat.picture && between(t, S2 + 3.55, S2 + 3.75));
+      // the picture waiting to be sent
+      if (chat.picture) {
+        const pa = fade(t, S2 + 2.8, S2 + 3.0, S2 + 3.7, S2 + 3.85);
+        if (pa > 0) {
+          ctx.save(); ctx.globalAlpha *= pa;
+          ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = "#E6D8CC"; rr(SCR.x + 20, top + 280, 180, 70, 14); ctx.fill(); ctx.stroke();
+          catPhoto(SCR.x + 28, top + 288, 72, 54);
+          ctx.fillStyle = C.muted; ctx.font = `400 15px ${BODY}`; ctx.textBaseline = "middle"; ctx.fillText("要发的图片  ×", SCR.x + 108, top + 316);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+  }
+  function drawMsg(m, y, t) {
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    if (m.k === "time") {
+      ctx.fillStyle = C.muted; ctx.font = `400 14px ${BODY}`; ctx.textAlign = "center"; ctx.fillText(m.text, CX, y + 14); return;
+    }
+    if (m.k === "note") {
+      ctx.fillStyle = C.muted; ctx.font = `400 15px ${BODY}`; ctx.fillText(m.text, SCR.x + 30, y + 12); return;
+    }
+    if (m.k === "link") {
+      const hot = between(t, S6 + 5.95, S6 + 6.2);
+      textBtn(SCR.x + 30, y + 14, m.text, 16, hot);
+      where.redo = [SCR.x + 30 + 32, y + 14];
+      return;
+    }
+    if (m.k === "pic") {
+      const w = 200, x = SCR.x + SCR.w - 24 - w;
+      const h = 132 + 12 + 30;
+      ctx.fillStyle = C.mine; rr(x, y, w, h, 16); ctx.fill();
+      catPhoto(x + 8, y + 8, w - 16, 124);
+      ctx.fillStyle = C.ink; ctx.font = `400 17px ${BODY}`; ctx.fillText(m.text, x + 12, y + 150);
+      return;
+    }
+    ctx.font = `400 18px ${BODY}`;
+    const lines = wrap(m.text, 300);
+    let w = 0; for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
+    w += 28; const h = lines.length * 27 + 18;
+    const mine = m.k === "me";
+    const x = mine ? SCR.x + SCR.w - 24 - w : SCR.x + 24;
+    ctx.fillStyle = mine ? C.mine : "#FFFFFF"; rr(x, y, w, h, 14); ctx.fill();
+    if (!mine) { ctx.strokeStyle = "#EADBCF"; ctx.lineWidth = 1.5; ctx.stroke(); }
+    ctx.fillStyle = m.pending ? C.muted : C.ink;
+    lines.forEach((l, i) => ctx.fillText(l, x + 14, y + 22 + i * 27));
+  }
+  // the 记忆 dialog (S4)
+  function drawMemories(t) {
+    const d = dialogBox(t, S4 + 14.8, S5 + 0.3, 420, 470, SCR.y + 150);
+    if (!d) return;
+    const { x, y, w } = d;
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = C.ink; ctx.font = `700 23px ${BODY}`; ctx.fillText("Claude大小姐 记得的事", x + 26, y + 46);
+    ctx.font = `500 18px ${BODY}`; ctx.fillText("让她记下重要的事", x + 26, y + 92);
+    ctx.fillStyle = "#F6C7AA"; rr(x + w - 80, y + 76, 50, 22, 11); ctx.fill();
+    ctx.fillStyle = C.app; ctx.beginPath(); ctx.arc(x + w - 42, y + 87, 15, 0, Math.PI * 2); ctx.fill();
+    const rows = [["你不吃香菜", "3天前"], ["你的生日是12月20日", "上周"], ["你在学日语", "上个月"]];
+    rows.forEach(([text, when], i) => {
+      const ka = outCubic(prog(t, S4 + 15.0 + i * 0.12, S4 + 15.35 + i * 0.12));
+      const ry = y + 118 + i * 78 + (1 - ka) * 12;
+      ctx.save(); ctx.globalAlpha *= ka;
+      ctx.fillStyle = C.mine; rr(x + 18, ry, w - 36, 66, 14); ctx.fill();
+      ctx.fillStyle = C.ink; ctx.font = `500 18px ${BODY}`; ctx.fillText(text, x + 36, ry + 30);
+      ctx.fillStyle = C.muted; ctx.font = `400 14px ${BODY}`; ctx.fillText(when, x + 36, ry + 54);
+      ctx.font = `400 24px ${BODY}`; ctx.fillText("×", x + w - 56, ry + 40);
+      ctx.restore();
+    });
+    ctx.fillStyle = C.muted; ctx.font = `400 15px ${BODY}`;
+    ctx.fillText("点一条可以修改。每个角色各记各的。", x + 26, y + 375);
+    ctx.font = `500 18px ${BODY}`; ctx.fillStyle = C.app;
+    ctx.fillText("关闭", x + w - 196, y + 440); ctx.fillText("添加一条", x + w - 112, y + 440);
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------- S3: importing a voice
+  function drawVoiceImport(t) {
+    const a = fade(t, S3 + 0.2, S3 + 0.6, S4 - 0.5, S4 - 0.1);
+    if (a <= 0) return;
+    ctx.save(); ctx.globalAlpha *= a;
+    ctx.fillStyle = C.paper; ctx.fillRect(SCR.x, SCR.y, SCR.w, SCR.h);
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = C.ink; ctx.font = `700 26px ${BODY}`; ctx.fillText("语音包", SCR.x + 24, SCR.y + 100);
+    const packs = [["华燕", "内置"], ["Melo 中英", "正在使用"], ["Kokoro 多声线", "约 140 MB"]];
+    packs.forEach(([name, label], i) => {
+      const x = SCR.x + 20, y = SCR.y + 122 + i * 50, w = SCR.w - 40, h = 44;
+      const on = label === "正在使用";
+      ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = on ? C.app : C.line; ctx.lineWidth = on ? 2.5 : 1.5; rr(x, y, w, h, 12); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C.ink; ctx.font = `700 18px ${BODY}`; ctx.fillText(name, x + 16, y + 29);
+      ctx.fillStyle = on ? C.app : C.muted; ctx.font = `${on ? 700 : 400} 15px ${BODY}`; ctx.textAlign = "right"; ctx.fillText(label, x + w - 16, y + 29); ctx.textAlign = "left";
+    });
+    ctx.fillStyle = C.ink; ctx.font = `700 20px ${BODY}`; ctx.fillText("导入的声音", SCR.x + 24, SCR.y + 300);
+    const pressed = between(t, S3 + 1.55, S3 + 1.75);
+    button(SCR.x + 20, SCR.y + 316, 236, 42, "导入压缩包或文件", false, 16, pressed);
+    button(SCR.x + 266, SCR.y + 316, 150, 42, "导入文件夹", false, 16);
+    where.importBtn = [SCR.x + 20 + 118, SCR.y + 337];
+    // reading, then the new voice's card
+    const cx = SCR.x + 20, cy = SCR.y + 372, cw = SCR.w - 40, ch = 148;
+    const reading = fade(t, S3 + 2.0, S3 + 2.25, S3 + 4.4, S3 + 4.6);
+    if (reading > 0) {
+      ctx.save(); ctx.globalAlpha *= reading;
+      ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = C.line; ctx.lineWidth = 1.5; rr(cx, cy, cw, 104, 14); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C.ink; ctx.font = `500 17px ${BODY}`; ctx.fillText("正在读取 aishell3.tar.bz2", cx + 18, cy + 34);
+      const pk = prog(t, S3 + 2.2, S3 + 3.6);
+      ctx.fillStyle = C.accentSoft; rr(cx + 18, cy + 48, cw - 36, 8, 4); ctx.fill();
+      ctx.fillStyle = C.app; rr(cx + 18, cy + 48, (cw - 36) * pk, 8, 4); ctx.fill();
+      if (t > S3 + 3.6) { ctx.fillStyle = C.app; ctx.font = `700 16px ${BODY}`; ctx.fillText("认出来了：VITS · 中文 · 174 个声线", cx + 18, cy + 84); }
+      ctx.restore();
+    }
+    const card = outCubic(prog(t, S3 + 4.5, S3 + 4.9));
+    if (card > 0) {
+      ctx.save(); ctx.globalAlpha *= card; ctx.translate(0, (1 - card) * 14);
+      ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = C.app; ctx.lineWidth = 2; rr(cx, cy, cw, ch, 14); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C.ink; ctx.font = `700 19px ${BODY}`; ctx.fillText("aishell3", cx + 18, cy + 32);
+      pill(cx + 110, cy + 26, "导入的", 13, C.accentSoft, C.app, 1, false);
+      ctx.fillStyle = C.muted; ctx.font = `400 14px ${BODY}`; ctx.fillText("VITS · 中文 · 8kHz · 174 个声线", cx + 18, cy + 56);
+      // speaker slider: dragged from 1 to 34
+      const sk = inOut(prog(t, S3 + 5.3, S3 + 6.3));
+      const sid = Math.round(lerp(1, 34, sk));
+      const sx0 = cx + 18, sx1 = cx + cw - 110, sy = cy + 86;
+      ctx.fillStyle = C.line; rr(sx0, sy - 3, sx1 - sx0, 6, 3); ctx.fill();
+      const kx = lerp(sx0, sx1, (sid - 1) / 173);
+      ctx.fillStyle = C.app; rr(sx0, sy - 3, kx - sx0, 6, 3); ctx.fill();
+      ctx.beginPath(); ctx.arc(kx, sy, 10, 0, Math.PI * 2); ctx.fill();
+      where.knob = [kx, sy];
+      ctx.fillStyle = C.ink; ctx.font = `500 15px ${BODY}`; ctx.fillText(`声线 ${sid} / 174`, sx1 + 14, sy + 5);
+      button(cx + 18, cy + 106, 96, 34, "试听", true, 15, between(t, S3 + 6.95, S3 + 7.15));
+      button(cx + 124, cy + 106, 96, 34, "使用", false, 15);
+      where.listen = [cx + 18 + 48, cy + 123];
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------- S5: the reminder goes off
+  function drawTimeLapse(t) {
+    const a = fade(t, S5 + 6.0, S5 + 6.3, S5 + 7.9, S5 + 8.2);
+    if (a <= 0) return;
+    ctx.save(); ctx.globalAlpha *= a;
+    const w = 260, h = 150, x = CX - w / 2, y = SCR.y + 250;
+    ctx.fillStyle = "rgba(255,255,255,0.92)"; rr(x, y, w, h, 26); ctx.fill();
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const morning = t > S5 + 7.2;
+    ctx.fillStyle = C.muted; ctx.font = `500 18px ${BODY}`; ctx.fillText(morning ? "第二天早上" : "睡了一觉……", CX, y + 34);
+    ctx.fillStyle = C.ink; ctx.font = `700 54px ${BODY}`; ctx.fillText(clockAt(t), CX + 18, y + 94);
+    ctx.font = `400 40px ${BODY}`; ctx.fillText(morning ? "☀️" : "🌙", x + 46, y + 94);
+    ctx.restore();
+  }
+  function drawNotification(t) {
+    toast(t, S5 + 12.0, S5 + 13.8, "好，10 分钟后再提醒你");
+    const down = outBack(prog(t, S5 + 8.2, S5 + 8.6)), up = inCubic(prog(t, S5 + 11.6, S5 + 12.0));
+    const k = down * (1 - up);
+    if (k <= 0) return;
+    const x = SCR.x + 16, w = SCR.w - 32, h = 128;
+    const y = lerp(SCR.y - h - 10, SCR.y + 48, k);
+    ctx.save();
+    ctx.shadowColor = "rgba(59,38,32,0.25)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+    ctx.fillStyle = "#FFFFFF"; rr(x, y, w, h, 22); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    const av = img.avatar;
+    ctx.save(); ctx.beginPath(); ctx.arc(x + 38, y + 36, 18, 0, Math.PI * 2); ctx.clip(); if (av && av.width) ctx.drawImage(av, x + 20, y + 18, 36, 36); ctx.restore();
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillStyle = C.ink; ctx.font = `700 18px ${BODY}`; ctx.fillText("Claude大小姐提醒你", x + 66, y + 30);
+    ctx.fillStyle = C.muted; ctx.font = `400 14px ${BODY}`; ctx.textAlign = "right"; ctx.fillText("8:00", x + w - 20, y + 30); ctx.textAlign = "left";
+    ctx.fillStyle = C.ink; ctx.font = `400 17px ${BODY}`; ctx.fillText("带伞", x + 66, y + 58);
+    ctx.fillStyle = C.line; ctx.fillRect(x + 20, y + 80, w - 40, 1);
+    textBtn(x + 66, y + 104, "10 分钟后再提醒", 16, between(t, S5 + 11.35, S5 + 11.6));
+    where.snooze = [x + 66 + 60, y + 104];
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------- S7: backup on the old phone, restore on the new one
+  const NEW_PHONE = S7 + 4.4;
+  function drawSettings(t) {
+    const a = fade(t, S7 + 0.2, S7 + 0.6, S8 - 0.4, S8);
+    if (a <= 0) return;
+    ctx.save(); ctx.globalAlpha *= a;
+    ctx.fillStyle = C.paper; ctx.fillRect(SCR.x, SCR.y, SCR.w, SCR.h);
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = C.ink; ctx.font = `400 34px ${DISPLAY}`; ctx.fillText("Clau娘", CX, SCR.y + 116);
+    const fresh = t >= NEW_PHONE && t < S7 + 9.0;
+    ctx.fillStyle = C.muted; ctx.font = `400 16px ${BODY}`; ctx.fillText(fresh ? "刚装好的新手机" : "她正在屏幕上陪着你", CX, SCR.y + 146);
+    ctx.textAlign = "left";
+    ctx.fillStyle = C.ink; ctx.font = `700 21px ${BODY}`; ctx.fillText("备份与恢复", SCR.x + 28, SCR.y + 214);
+    ctx.fillStyle = C.muted; ctx.font = `400 15px ${BODY}`;
+    ctx.fillText("聊天记录、角色卡、记忆、提醒和各项设置", SCR.x + 28, SCR.y + 244);
+    ctx.fillText("存成一个文件，换手机或重装后可以恢复。", SCR.x + 28, SCR.y + 268);
+    button(SCR.x + 28, SCR.y + 290, 196, 44, "备份到文件", false, 17, between(t, S7 + 1.15, S7 + 1.35));
+    button(SCR.x + 236, SCR.y + 290, 196, 44, "从文件恢复", false, 17, between(t, S7 + 5.75, S7 + 5.95));
+    where.backup = [SCR.x + 28 + 98, SCR.y + 312];
+    where.restore = [SCR.x + 236 + 98, SCR.y + 312];
+    if (between(t, S7 + 2.7, NEW_PHONE)) {
+      const sa = outCubic(prog(t, S7 + 2.7, S7 + 3.0));
+      ctx.save(); ctx.globalAlpha *= sa;
+      ctx.fillStyle = C.ink; ctx.font = `400 15px ${BODY}`;
+      ctx.fillText("备份好了：3 段对话（128 条消息）、6 条记忆、", SCR.x + 28, SCR.y + 362);
+      ctx.fillText("2 个提醒，以及各项设置（不含 API Key）。", SCR.x + 28, SCR.y + 386);
+      ctx.restore();
+    }
+    if (t >= S7 + 9.0) { ctx.fillStyle = C.ink; ctx.font = `400 15px ${BODY}`; ctx.fillText("恢复好了：聊天记录、记忆和提醒都回来了。", SCR.x + 28, SCR.y + 362); }
+    ctx.fillStyle = C.ink; ctx.font = `700 21px ${BODY}`; ctx.fillText("版本", SCR.x + 28, SCR.y + 444);
+    ctx.fillStyle = C.muted; ctx.font = `400 16px ${BODY}`; ctx.fillText("当前版本：1.6.0", SCR.x + 28, SCR.y + 474);
+    ctx.restore();
+    // the backup dialog
+    const d = dialogBox(t, S7 + 1.4, S7 + 2.6, 400, 220, SCR.y + 300);
+    if (d) {
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = C.ink; ctx.font = `700 22px ${BODY}`; ctx.fillText("备份到文件", d.x + 26, d.y + 44);
+      ctx.strokeStyle = C.muted; ctx.lineWidth = 2; rr(d.x + 26, d.y + 70, 22, 22, 4); ctx.stroke();
+      ctx.fillStyle = C.ink; ctx.font = `400 18px ${BODY}`; ctx.fillText("同时备份 API Key", d.x + 60, d.y + 88);
+      ctx.fillStyle = C.muted; ctx.font = `400 14px ${BODY}`; ctx.fillText("不勾的话，新手机上填好的 Key 会保留", d.x + 26, d.y + 124);
+      ctx.font = `500 18px ${BODY}`; ctx.fillStyle = C.app;
+      ctx.fillText("取消", d.x + 150, d.y + 186);
+      textBtn(d.x + 232, d.y + 180, "选择保存位置", 18, between(t, S7 + 2.25, S7 + 2.45));
+      where.save = [d.x + 232 + 54, d.y + 180];
+      ctx.restore();
+    }
+    // the file: out of the old phone, into the new one
+    const fa = fade(t, S7 + 2.8, S7 + 3.1, S7 + 5.9, S7 + 6.1);
+    if (fa > 0) {
+      const rise = inOut(prog(t, S7 + 3.7, NEW_PHONE)), drop = inOut(prog(t, NEW_PHONE + 0.4, S7 + 5.6));
+      const fx = CX, fy = SCR.y + 560 - rise * 420 + drop * 240;
+      ctx.save(); ctx.globalAlpha *= fa;
+      pill(fx, fy, "🗂  Clau娘备份-20261215-0930.zip", 17, "#FFFFFF", C.ink, 1, true);
+      ctx.restore();
+    }
+    // switching phones
+    const wipe = Math.min(prog(t, NEW_PHONE - 0.3, NEW_PHONE), 1 - prog(t, NEW_PHONE + 0.6, NEW_PHONE + 1.0));
+    if (wipe > 0) {
+      ctx.save(); ctx.globalAlpha *= wipe;
+      ctx.fillStyle = "#FFFFFF"; ctx.fillRect(SCR.x, SCR.y, SCR.w, SCR.h);
+      ctx.fillStyle = C.ink; ctx.font = `700 30px ${BODY}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("换到新手机", CX, SCR.y + 420);
+      ctx.restore();
+    }
+    // the restore dialog
+    const r = dialogBox(t, S7 + 6.0, S7 + 8.5, 420, 300, SCR.y + 260);
+    if (r) {
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = C.ink; ctx.font = `700 22px ${BODY}`; ctx.fillText("从备份恢复？", r.x + 26, r.y + 44);
+      ctx.font = `400 16px ${BODY}`;
+      const lines = wrap("这是 12月15日 9:30 的备份（1.6.0），里面有：3 段对话（128 条消息）、6 条记忆、2 个提醒，以及各项设置（不含 API Key）。", r.w - 52);
+      lines.forEach((l, i) => ctx.fillText(l, r.x + 26, r.y + 84 + i * 26));
+      ctx.font = `500 18px ${BODY}`; ctx.fillStyle = C.app;
+      ctx.fillText("取消", r.x + r.w - 150, r.y + 266);
+      textBtn(r.x + r.w - 82, r.y + 260, "恢复", 18, between(t, S7 + 8.15, S7 + 8.35));
+      where.doRestore = [r.x + r.w - 82 + 18, r.y + 260];
+      ctx.restore();
+    }
+    toast(t, S7 + 8.7, S7 + 10.8, "恢复好了");
+  }
+
+  // ---------------------------------------------------------------- S8: quietly, with tea
+  function drawQuiet(t) {
+    const a = fade(t, S8 + 0.8, S8 + 1.2, E0 - 1.6, E0 - 1.2);
+    if (a <= 0) return;
+    pill(CX, SCR.y + 560, "🔋 安静的时候更省电", 18, "#FFFFFF", C.app, a, true);
+  }
+
+  // ---------------------------------------------------------------- the phone
+  function drawPhone(t) {
+    const a = phoneAlpha(t);
+    if (a <= 0) return false;
+    const s = phoneScale(t);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(PHONE.x + PHONE.w / 2, PHONE.y + PHONE.h / 2); ctx.scale(s, s); ctx.translate(-(PHONE.x + PHONE.w / 2), -(PHONE.y + PHONE.h / 2));
+    ctx.save(); ctx.shadowColor = "rgba(59,38,32,0.25)"; ctx.shadowBlur = 50; ctx.shadowOffsetY = 18;
+    ctx.fillStyle = C.bezel; rr(PHONE.x, PHONE.y, PHONE.w, PHONE.h, PHONE.r); ctx.fill(); ctx.restore();
+    ctx.fillStyle = C.bezel; rr(PHONE.x + PHONE.w - 2, PHONE.y + 220, 8, 90, 4); ctx.fill();
+    ctx.save(); rr(SCR.x, SCR.y, SCR.w, SCR.h, SCR.r); ctx.clip();
+    drawWallpaper(t);
+    drawSkins(t);
+    drawVoiceImport(t);
+    drawSettings(t);
+    drawTimeLapse(t);
+    drawStatus(t);
+    return true;
+  }
+  function endPhone() { ctx.restore(); ctx.restore(); }
+
+  // ---------------------------------------------------------------- taps (with a fingertip that comes and goes)
+  const TAPS = [
+    [S1 + 2.4, () => [CX, SCR.y + 126 + 136 + 61]],
+    [S2 + 2.45, () => where.pic], [S2 + 3.6, () => where.send],
+    [S3 + 1.6, () => where.importBtn], [S3 + 7.0, () => where.listen],
+    [S4 + 0.9, () => [CX, SCR.y + 126 + 61]], [S4 + 14.6, () => where.memory],
+    [S5 + 11.4, () => where.snooze],
+    [S6 + 6.0, () => where.redo],
+    [S7 + 1.2, () => where.backup], [S7 + 2.3, () => where.save], [S7 + 5.8, () => where.restore], [S7 + 8.2, () => where.doRestore],
+  ];
+  function finger(x, y, a, pressed) {
+    ctx.save(); ctx.globalAlpha *= a;
+    ctx.fillStyle = pressed ? "rgba(59,38,32,0.32)" : "rgba(59,38,32,0.18)"; ctx.strokeStyle = "rgba(59,38,32,0.55)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x + (pressed ? 0 : 4), y + (pressed ? 0 : 6), pressed ? 22 : 26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  function drawTaps(t) {
+    for (const [t0, at] of TAPS) {
+      if (t < t0 - 0.4 || t > t0 + 0.5) continue;
+      const pt = at(); if (!pt) continue;
+      const [x, y] = pt;
+      const fa = Math.min(prog(t, t0 - 0.35, t0 - 0.15), 1 - prog(t, t0 + 0.12, t0 + 0.35));
+      if (fa > 0) finger(x, y, fa, between(t, t0, t0 + 0.12));
+      const k = prog(t, t0, t0 + 0.45);
+      if (k <= 0 || k >= 1) continue;
+      ctx.save(); ctx.globalAlpha = 1 - k; ctx.strokeStyle = C.accent; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(x, y, 24 + 40 * outCubic(k), 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+    // dragging the speaker slider
+    if (between(t, S3 + 5.0, S3 + 6.6) && where.knob) {
+      const fa = Math.min(prog(t, S3 + 5.0, S3 + 5.2), 1 - prog(t, S3 + 6.35, S3 + 6.6));
+      finger(where.knob[0], where.knob[1], fa, between(t, S3 + 5.25, S3 + 6.35));
+    }
+  }
+
+  // ---------------------------------------------------------------- what she says (bubble over her head)
+  function drawSay(t, p, place) {
+    for (const [k, [vs, vd, text, who, w]] of Object.entries(VOICE)) {
+      if (w !== place || !p || p.skin !== who) continue;
+      const t0 = vs - 0.05, t1 = vs + vd + 0.9;
+      if (t < t0 || t > t1) continue;
+      const shown = Math.floor(clamp((t - vs) / (vd * 0.9), 0, 1) * [...text].length);
+      const a = Math.min(prog(t, t0, t0 + 0.2), 1 - prog(t, t1 - 0.3, t1));
+      const stage = place === "stage";
+      const b = stage ? bubble(p.x, headTop(p) - 12, text, shown, a, 34, 720, 60, W - 60)
+                      : bubble(p.x, headTop(p) - 4, text, shown, a, 22, 380, SCR.x + 10, SCR.x + SCR.w - 10);
+      if (between(t, vs, vs + vd)) {
+        ctx.save(); ctx.globalAlpha *= a; ctx.fillStyle = C.accent;
+        for (let i = 0; i < 4; i++) {
+          const hh = (stage ? 16 : 10) * (0.5 + 0.5 * Math.abs(Math.sin(t * 9 + i * 1.3)));
+          rr(b.bx + b.w + (stage ? 14 : 10) + i * (stage ? 9 : 6), b.by + b.h / 2 - hh / 2, stage ? 5 : 4, hh, 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (VOICE_TAG[k]) pill(p.x, b.by - 26, "🎵 " + VOICE_TAG[k], 16, C.accentSoft, C.accent, a, true);
+    }
+  }
+
+  // ---------------------------------------------------------------- captions on the left
+  const SCENES = [
+    [S1 - 0.2, S2, "1.5.2", "换形象，性格和声音一起换", "Claudette 有了自己的角色卡和台词。换成她的样子时，会带上她的性格和声音 Melo；换回 Clau娘，原来的也都回来。", ["形象搭配", "Claudette 角色卡", "Melo 连上 Wi-Fi 自动下载"]],
+    [S2, S3, "1.5.2", "发张图给她看", "聊天窗口点 🖼 就能发图片，她会看着图回答。模型看不了图的时候，她会照实说没看到，不会乱编。", ["发图片", "识图", "看不到就直说"]],
+    [S3, S4, "1.5.3", "用你自己找的声音", "在“语音包”最下面导入压缩包、文件或文件夹。sherpa-onnx 的 VITS、Matcha、Kokoro、Kitten 和 Piper 的声音都认得，没出声会自动换回原来的。", ["压缩包 · 文件夹", "Piper 自动转换", "174 个声线也能挑"]],
+    [S4, S5, "1.6.0", "她会记得你", "生日、喜好、忌口、重要的安排，她会自己记下来，以后聊天也记得。在“记忆”里可以看、改、删，也能关掉。", ["自动记下", "可以修改", "每个角色各记各的"]],
+    [S5, S6, "1.6.0", "到点提醒你", "跟她说“明早 8 点提醒我带伞”，到时间手机会通知，她在屏幕上的话也会说出来。手机重启后，提醒也还在。", ["到点通知", "她会说出来", "10 分钟后再提醒"]],
+    [S6, S7, "1.6.0", "知道几点了，也更好聊", "她知道今天几号、星期几、现在几点，也知道你们隔了多久没说话。没收到回复可以“重试”，不满意可以“重新回答”。", ["日期和时间", "聊天记录带时间", "重试", "重新回答"]],
+    [S7, S8, "1.6.0", "换手机也不怕", "聊天记录、角色卡、记忆、提醒和各项设置存成一个文件，换手机后恢复回来。对话能导出成文字，角色卡能导出发给朋友。", ["备份与恢复", "导出对话", "导出角色卡"]],
+    [S8, E0 - 0.4, "1.6.0", "还有这些", "为了以后也能一直好好用下去：", ["每个服务商都能查可用的模型", "模型下线会直接告诉你", "语音包上游换了文件也能装", "安静的时候更省电", "关于与开源许可"]],
+  ];
+  function drawScene(t, [t0, t1, eyebrow, title, desc, chips]) {
+    const kin = outCubic(prog(t, t0 + 0.1, t0 + 0.6)), kout = prog(t, t1 - 0.45, t1 - 0.05);
+    const a = kin * (1 - kout);
+    if (a <= 0) return;
+    const dy = (1 - kin) * 34 - kout * 24;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(0, dy); ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+    pill(150, 250, eyebrow, 22, C.accentSoft, C.accent, 1, false);
+    ctx.fillStyle = C.ink; ctx.font = `900 60px ${BODY}`; ctx.fillText(title, 150, 352);
+    ctx.fillStyle = C.muted; ctx.font = `400 30px ${BODY}`;
+    const lines = wrap(desc, 780);
+    lines.forEach((l, i) => ctx.fillText(l, 150, 420 + i * 48));
+    let cx = 150, cy = 420 + lines.length * 48 + 18;
+    ctx.font = `500 24px ${BODY}`;
+    chips.forEach((c, i) => {
+      const ka = outCubic(prog(t, t0 + 0.5 + i * 0.12, t0 + 0.9 + i * 0.12));
+      const w = ctx.measureText(c).width + 32;
+      if (cx + w > 940) { cx = 150; cy += 58; }
+      ctx.save(); ctx.globalAlpha = a * ka;
+      ctx.fillStyle = C.accentSoft; rr(cx, cy, w, 46, 23); ctx.fill();
+      ctx.fillStyle = C.accent; ctx.fillText(c, cx + 16, cy + 31);
+      ctx.restore();
+      cx += w + 12;
+    });
+    ctx.restore();
+  }
+  // versions: 1.5.2 -> 1.6.0, the current one lit
+  function drawTimeline(t, a, x0, y, width, big, cur) {
+    if (a <= 0) return;
+    const vers = ["1.5.2", "1.5.3", "1.6.0"];
+    ctx.save(); ctx.globalAlpha = a;
+    const step = width / (vers.length - 1);
+    ctx.strokeStyle = C.line; ctx.lineWidth = big ? 6 : 4; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + width, y); ctx.stroke();
+    if (cur > 0) { ctx.strokeStyle = "#F2B896"; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + step * cur, y); ctx.stroke(); }
+    vers.forEach((v, i) => {
+      const x = x0 + step * i;
+      const appear = big ? outBack(prog(t, 2.0 + i * 0.3, 2.4 + i * 0.3)) : 1;
+      const on = i === cur, done = i < cur;
+      ctx.save(); ctx.translate(x, y); ctx.scale(appear, appear);
+      ctx.fillStyle = on ? C.accent : done ? "#F2B896" : big ? C.accent : "#FFFFFF";
+      ctx.strokeStyle = on || done || big ? C.accent : C.line; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, on ? (big ? 16 : 12) : (big ? 12 : 8), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = on ? C.accent : C.muted; ctx.font = `${on ? 700 : 500} ${big ? 26 : 20}px ${BODY}`; ctx.textAlign = "center";
+      ctx.fillText(v, 0, big ? 52 : 40);
+      ctx.restore();
+    });
+    ctx.restore();
+  }
+  function drawCaptions(t) {
+    SCENES.forEach((sc) => drawScene(t, sc));
+    const cur = t >= S4 ? 2 : t >= S3 ? 1 : 0;
+    drawTimeline(t, Math.min(prog(t, 7.2, 7.8), 1 - prog(t, E0 - 0.8, E0 - 0.3)), 150, 960, 640, false, cur);
+  }
+  function drawBrand(t, alpha) {
+    const a = alpha !== undefined ? alpha : prog(t, 6.6, 7.2);
+    if (a <= 0) return;
+    const av = img.avatar;
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.save(); ctx.beginPath(); ctx.arc(176, 110, 26, 0, Math.PI * 2); ctx.clip();
+    if (av && av.width) ctx.drawImage(av, 150, 84, 52, 52);
+    ctx.restore();
+    ctx.fillStyle = C.ink; ctx.font = `400 32px ${DISPLAY}`; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText("Clau娘 更新合集", 214, 112);
+    ctx.restore();
+  }
+  function drawTitles(t) {
+    const intro = fade(t, 0.9, 1.6, 5.4, 6.0);
+    if (intro <= 0) return;
+    ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.globalAlpha = intro;
+    ctx.fillStyle = C.ink; ctx.font = `400 92px ${DISPLAY}`; ctx.fillText("Clau娘 更新合集", 960, 120 + (1 - intro) * 20);
+    ctx.restore();
+    drawTimeline(t, intro, 960 - 300, 210, 600, true, -1);
+  }
+
+  // ---------------------------------------------------------------- ending
+  function stageBackground(gx, glow) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, W, H);
+    if (glow <= 0) return;
+    const g = ctx.createRadialGradient(gx, 640, 50, gx, 640, 660);
+    g.addColorStop(0, `rgba(252,230,216,${0.9 * glow})`); g.addColorStop(1, "rgba(252,230,216,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  function renderEnding(T) {
+    stageBackground(960, 1);
+    const [cs, cd] = VOICE.v12, [ds, dd] = VOICE.v13;
+    const clau = { skin: "a", anim: "idle", i: 0, x: OUT.x, y: OUT.y, s: OUT.s, flip: false, rot: 0, pivot: 0.975, pop: 1, alpha: 1, talk: between(T, cs, cs + cd) };
+    if (T < E0 + 0.2) { clau.anim = "land"; clau.i = onceIdx(T, E0 - 0.2, 8, 4); }
+    // Claudette flies in from the right
+    const dette = { skin: "b", anim: "idle", i: 0, x: 1130, y: OUT.y, s: OUT.s, flip: false, rot: 0, pivot: 0.975, pop: 1, alpha: 1, talk: between(T, ds, ds + dd) };
+    if (T < E0 + 1.1) {
+      const k = inOut(prog(T, E0 + 0.1, E0 + 1.1));
+      Object.assign(dette, { anim: "fly", i: loopIdx(T, E0 + 0.1, 9), x: lerp(2120, 1130, k), y: lerp(560, OUT.y, k) - Math.sin(k * Math.PI) * 120, alpha: prog(T, E0 + 0.1, E0 + 0.3) });
+    } else if (T < E0 + 1.5) { dette.anim = "land"; dette.i = onceIdx(T, E0 + 1.1, 8, 4); }
+    const lean = Math.min(outCubic(prog(T, cs - 0.3, cs + 0.4)), 1 - inOut(prog(T, cs + cd + 0.4, cs + cd + 1.0)));
+    if (dette.anim === "idle") dette.rot = -4 * lean;
+    if (T >= E0 + 7.0) {
+      clau.anim = "happy"; clau.i = loopIdx(T, E0 + 7.0, 8) % 4;
+      dette.anim = "wave"; dette.i = loopIdx(T, E0 + 7.0, 6) % 4; dette.rot = 0;
+    }
+    drawPetAt(T, clau);
+    drawPetAt(T, dette);
+    for (const [t0, q, name] of [[E0 + 7.1, clau, "heart"], [E0 + 7.4, dette, "flower"]]) {
+      if (T < t0 || T > t0 + 1.4) continue;
+      const im = img["fx_" + name]; if (!im || !im.width) continue;
+      const age = (T - t0) / 1.4, size = 80 * (age < 0.15 ? 0.6 + age / 0.15 * 0.4 : 1), k = size / Math.max(im.width, im.height);
+      const fx = q.x + 90, fy = headTop(q) + 20 - age * 24;
+      ctx.save(); ctx.globalAlpha = age > 0.75 ? (1 - age) / 0.25 : 1;
+      ctx.drawImage(im, fx - im.width * k / 2, fy - im.height * k / 2, im.width * k, im.height * k);
+      ctx.restore();
+    }
+    ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    const ta = outCubic(prog(T, E0 + 0.5, E0 + 1.2));
+    ctx.globalAlpha = ta; ctx.fillStyle = C.ink; ctx.font = `400 92px ${DISPLAY}`; ctx.fillText("Clau娘 1.6.0", 960, 150 + (1 - ta) * 20);
+    const sa = outCubic(prog(T, E0 + 0.9, E0 + 1.6));
+    ctx.globalAlpha = sa; ctx.fillStyle = C.accent; ctx.font = `700 32px ${BODY}`; ctx.fillText("和 Claudette 一起，一直住在你的屏幕上", 960, 212 + (1 - sa) * 16);
+    const ba = outCubic(prog(T, E0 + 6.4, E0 + 7.1));
+    ctx.globalAlpha = ba; ctx.fillStyle = C.muted; ctx.font = `400 24px ${BODY}`;
+    ctx.fillText("GitHub Releases 下载　|　1.3 起可以直接覆盖安装，聊天记录都在", 960, 1040);
+    ctx.restore();
+    for (const [k, q] of [["v12", clau], ["v13", dette]]) {
+      const [vs, vd, text] = VOICE[k];
+      const t0 = vs - 0.05, t1 = k === "v12" ? ds - 0.1 : DURATION;
+      if (T < t0 || T > t1) continue;
+      const shown = Math.floor(clamp((T - vs) / (vd * 0.9), 0, 1) * [...text].length);
+      const a = Math.min(prog(T, t0, t0 + 0.2), 1 - prog(T, t1 - 0.3, t1));
+      const b = bubble(q.x, headTop(q) - 12, text, shown, a, 34, 720, 60, W - 60);
+      if (between(T, vs, vs + vd)) {
+        ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = C.accent;
+        for (let i = 0; i < 4; i++) { const hh = 16 * (0.5 + 0.5 * Math.abs(Math.sin(T * 9 + i * 1.3))); rr(b.bx + b.w + 14 + i * 9, b.by + b.h / 2 - hh / 2, 5, hh, 2); ctx.fill(); }
+        ctx.restore();
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- frame
+  function render(T) {
+    T = clamp(T, 0, DURATION);
+    if (T >= E0) return renderEnding(T);
+    const glow = Math.max(1 - prog(T, 6.0, 7.0), prog(T, E0 - 1.2, E0));
+    stageBackground(960, glow);
+    drawCaptions(T);
+    drawBrand(T, Math.min(prog(T, 6.6, 7.2), 1 - prog(T, E0 - 0.8, E0 - 0.3)));
+    drawTitles(T);
+    const inPhone = drawPhone(T);
+    const p = pet(T);
+    const petInPhone = T > 7.3 && T < E0 - 1.2;
+    if (inPhone) {
+      drawChatPanel(T);
+      drawQuiet(T);
+      if (petInPhone) { drawPetAt(T, p); drawFx(T, p); }
+      drawMemories(T);
+      drawNotification(T);
+      drawSay(T, p, "phone");
+      endPhone();
+    }
+    if (!petInPhone) { drawPetAt(T, p); drawFx(T, p); }
+    drawSay(T, p, "stage");
+    drawTaps(T);
+  }
+
+  // ---------------------------------------------------------------- player
+  const seek = document.getElementById("seek");
+  const toggle = document.getElementById("toggle");
+  const big = document.getElementById("bigplay");
+  const timeLabel = document.getElementById("time");
+  seek.max = String(DURATION);
+  let playing = false, t = 2.6, last = 0;
+  const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  function syncAudio() {
+    for (const [k, s, d] of cues()) {
+      const a = audio[k]; if (!a) continue;
+      const on = playing && t >= s && t < s + d;
+      if (on && a.paused) { try { a.currentTime = Math.max(0, t - s); a.play().catch(() => {}); } catch (e) {} }
+      if (!on && !a.paused) a.pause();
+    }
+  }
+  function frame(now) {
+    if (!playing) return;
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    t += dt;
+    if (t >= DURATION) { t = DURATION; setPlaying(false); }
+    render(t); seek.value = t; timeLabel.textContent = `${fmt(t)} / ${fmt(DURATION)}`;
+    syncAudio();
+    if (playing) requestAnimationFrame(frame);
+  }
+  function setPlaying(on) {
+    playing = on;
+    toggle.textContent = on ? "暂停" : "播放";
+    big.hidden = on;
+    if (on) { if (t >= DURATION - 0.05) t = 0; last = performance.now(); requestAnimationFrame(frame); }
+    syncAudio();
+  }
+  toggle.addEventListener("click", () => setPlaying(!playing));
+  big.addEventListener("click", () => setPlaying(true));
+  document.getElementById("replay").addEventListener("click", () => { t = 0; setPlaying(true); });
+  seek.addEventListener("input", () => {
+    t = Number(seek.value); render(t); timeLabel.textContent = `${fmt(t)} / ${fmt(DURATION)}`;
+    for (const a of Object.values(audio)) if (!a.paused) a.pause();
+    syncAudio();
+  });
+
+  const fontsReady = Promise.all([
+    document.fonts.load(`400 32px "Noto Sans SC"`, "中文"), document.fonts.load(`500 32px "Noto Sans SC"`, "中文"),
+    document.fonts.load(`700 32px "Noto Sans SC"`, "中文"), document.fonts.load(`900 32px "Noto Sans SC"`, "中文"),
+    document.fonts.load(`400 32px "ZCOOL KuaiLe"`, "Clau娘更新合集"),
+  ]).catch(() => {});
+  const ready = Promise.all([fontsReady, ...loads]).then(() => { render(t); timeLabel.textContent = `${fmt(t)} / ${fmt(DURATION)}`; });
+  render(t);
+  window.__promo = { duration: DURATION, render, ready, cues };
+})();
+</script>
