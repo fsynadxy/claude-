@@ -48,9 +48,12 @@ class PetController(private val context: Context, private val wm: WindowManager)
         PixelFormat.TRANSLUCENT,
     ).apply { gravity = Gravity.TOP or Gravity.START }
 
-    // window and screen geometry (px)
+    // window and screen geometry (px). winW × winH is her whole box at (x, y); the window itself covers only
+    // [shown], the part of the box she is drawn in right now, so taps beside her reach the app underneath.
     private var winW = 0
     private var winH = 0
+    private val shown = android.graphics.Rect()
+    private val drawn = android.graphics.RectF()
     private var screenW = 0
     private var screenH = 0
     private var topInset = 0
@@ -188,6 +191,7 @@ class PetController(private val context: Context, private val wm: WindowManager)
         x = rnd(screenW * 0.2f, screenW * 0.6f)
         y = groundTop
         pushLayout(force = true)
+        setPassThroughFlags()
         wm.addView(view, lp)
         view.setOnTouchListener { _, e -> onTouch(e); true }
         act("curtsy", 2.2f, false, 2.6f)
@@ -213,6 +217,26 @@ class PetController(private val context: Context, private val wm: WindowManager)
             wm.removeView(view)
         } catch (_: Exception) {
         }
+    }
+
+    private fun setPassThroughFlags() {
+        val on = Prefs.passThrough(context)
+        lp.flags = if (on) lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            else lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        lp.alpha = if (on) Prefs.passThroughAlpha(context) else 1f
+        bubble.setPassThrough(on, lp.alpha)
+    }
+
+    /** Applies the pass-through setting: taps go through her (and her bubble) to the app underneath. */
+    fun applyPassThrough() {
+        setPassThroughFlags()
+        if (Prefs.passThrough(context)) {
+            touching = false
+            handler.removeCallbacks(longPress)
+            chatInput?.close()
+            if (state == State.DRAG) startFall()
+        }
+        if (view.isAttachedToWindow) try { wm.updateViewLayout(view, lp) } catch (_: Exception) {}
     }
 
     /** Switches to the currently selected look (from the character screen). */
@@ -242,6 +266,7 @@ class PetController(private val context: Context, private val wm: WindowManager)
     private fun applySize(factor: Float) {
         winH = dp(190f * factor).roundToInt()
         winW = (winH * PetView.ASPECT).roundToInt()
+        shown.set(0, 0, winW, winH)
         lp.width = winW
         lp.height = winH
         sprites.setFrameHeight(winH)
@@ -277,13 +302,45 @@ class PetController(private val context: Context, private val wm: WindowManager)
     }
 
     private fun pushLayout(force: Boolean = false) {
-        val nx = x.roundToInt()
-        val ny = y.roundToInt()
-        if (force || nx != lp.x || ny != lp.y) {
+        if (shown.isEmpty) shown.set(0, 0, winW, winH)
+        val nx = x.roundToInt() + shown.left
+        val ny = y.roundToInt() + shown.top
+        val nw = shown.width().coerceAtLeast(1)
+        val nh = shown.height().coerceAtLeast(1)
+        if (force || nx != lp.x || ny != lp.y || nw != lp.width || nh != lp.height) {
             lp.x = nx
             lp.y = ny
+            lp.width = nw
+            lp.height = nh
+            view.boxW = winW
+            view.boxH = winH
+            view.winLeft = shown.left
+            view.winTop = shown.top
             if (view.isAttachedToWindow) wm.updateViewLayout(view, lp)
         }
+    }
+
+    /**
+     * Fits the window to what is drawn this frame (with a little room), so the see-through parts of her
+     * box stop catching taps. It grows at once and shrinks only by a clear margin, so small movements such
+     * as breathing don't resize the window every frame.
+     */
+    private fun fitWindow() {
+        val bmp = view.frame
+        view.drawnBounds(bmp?.let { sprites.opaqueBounds(it) }, drawn)
+        if (drawn.isEmpty) { shown.set(0, 0, winW, winH); return }
+        val pad = dp(4f)
+        val l = (drawn.left - pad).toInt().coerceIn(0, winW)
+        val t = (drawn.top - pad).toInt().coerceIn(0, winH)
+        val r = kotlin.math.ceil(drawn.right + pad).toInt().coerceIn(0, winW)
+        val b = kotlin.math.ceil(drawn.bottom + pad).toInt().coerceIn(0, winH)
+        if (r - l < 2 || b - t < 2) return
+        val slack = dp(20f).toInt()
+        val fits = !shown.isEmpty && l >= shown.left && t >= shown.top && r <= shown.right && b <= shown.bottom
+        val loose = l - shown.left > slack || t - shown.top > slack || shown.right - r > slack || shown.bottom - b > slack
+        if (fits && !loose) return
+        val room = dp(8f).toInt()
+        shown.set((l - room).coerceAtLeast(0), (t - room).coerceAtLeast(0), (r + room).coerceAtMost(winW), (b + room).coerceAtMost(winH))
     }
 
     // ---------------------------------------------------------------- states
@@ -645,6 +702,7 @@ class PetController(private val context: Context, private val wm: WindowManager)
         } else {
             view.pivotFrac = 0.17f
         }
+        fitWindow()
         view.invalidate()
         pushLayout()
     }

@@ -37,6 +37,12 @@ class PetService : Service() {
                 controller?.reloadSkin()
                 return START_STICKY
             }
+            ACTION_PASS_THROUGH -> {
+                if (intent.hasExtra(EXTRA_ON)) Prefs.setPassThrough(this, intent.getBooleanExtra(EXTRA_ON, false))
+                controller?.applyPassThrough()
+                if (controller != null) try { startInForeground() } catch (_: Exception) {}
+                return START_STICKY
+            }
         }
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
@@ -146,13 +152,19 @@ class PetService : Service() {
         val chat = PendingIntent.getActivity(
             this, 2, Intent(this, ChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE
         )
+        val through = Prefs.passThrough(this)
+        val toggle = PendingIntent.getService(
+            this, 3, Intent(this, PetService::class.java).setAction(ACTION_PASS_THROUGH).putExtra(EXTRA_ON, !through),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_flower)
             .setContentTitle("Clau娘在屏幕上陪着你")
-            .setContentText("点她一下就能聊天，点“收起”让她回去休息")
+            .setContentText(if (through) "穿透中：点按会穿过她，点“取消穿透”恢复" else "点她一下就能聊天，点“收起”让她回去休息")
             .setContentIntent(open)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "聊天", chat).build())
+            .addAction(Notification.Action.Builder(null, if (through) "取消穿透" else "穿透", toggle).build())
             .addAction(Notification.Action.Builder(null, "收起", stop).build())
             .build()
         when {
@@ -171,6 +183,9 @@ class PetService : Service() {
         const val ACTION_STOP = "com.orangeflower.pet.STOP"
         const val ACTION_RESIZE = "com.orangeflower.pet.RESIZE"
         const val ACTION_SKIN = "com.orangeflower.pet.SKIN"
+        /** Turns pass-through on or off ([EXTRA_ON]); without the extra it just applies the saved setting. */
+        const val ACTION_PASS_THROUGH = "com.orangeflower.pet.PASS_THROUGH"
+        const val EXTRA_ON = "on"
         private const val CHANNEL = "pet"
         private const val NOTIFICATION_ID = 1
 
@@ -226,6 +241,28 @@ object Prefs {
 
     fun setDodgeKeyboard(context: Context, value: Boolean) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("dodge_keyboard", value).apply()
+    }
+
+    /** Taps go through her to the app underneath (she can't be touched meanwhile). */
+    fun passThrough(context: Context): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("pass_through", false)
+
+    fun setPassThrough(context: Context, value: Boolean) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("pass_through", value).apply()
+    }
+
+    /**
+     * How opaque a window that taps pass through may be. Since Android 12 the system drops taps that go
+     * through another app's window drawn more opaque than this (0.8 unless the phone says otherwise).
+     */
+    fun passThroughAlpha(context: Context): Float {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 1f
+        val max = try {
+            context.getSystemService(android.hardware.input.InputManager::class.java)?.maximumObscuringOpacityForTouch ?: 0.8f
+        } catch (_: Throwable) {
+            0.8f
+        }
+        return minOf(0.8f, max)
     }
 
     fun setSize(context: Context, value: Float) {

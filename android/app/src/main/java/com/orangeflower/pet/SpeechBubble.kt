@@ -164,6 +164,14 @@ class SpeechBubble(context: Context, private val wm: WindowManager) {
         }
     }
 
+    /** While on, taps go through the bubble too (it can't be tapped to skip), drawn at [alpha]. */
+    fun setPassThrough(on: Boolean, alpha: Float) {
+        lp.flags = if (on) lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            else lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        lp.alpha = if (on) alpha else 1f
+        if (attached) try { wm.updateViewLayout(root, lp) } catch (_: Exception) {}
+    }
+
     fun attach() {
         if (attached) return
         try {

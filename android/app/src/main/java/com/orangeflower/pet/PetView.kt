@@ -44,9 +44,17 @@ class PetView(context: Context) : View(context) {
     private var cachedLayout: StaticLayout? = null
     private var cachedWidth = 0
 
+    /** The pet's whole box (frame size) in px; the window may show only part of it, starting at [winLeft], [winTop]. */
+    var boxW = 0
+    var boxH = 0
+    var winLeft = 0
+    var winTop = 0
+
     override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
+        val w = if (boxW > 0) boxW.toFloat() else width.toFloat()
+        val h = if (boxH > 0) boxH.toFloat() else height.toFloat()
+        canvas.save()
+        canvas.translate(-winLeft.toFloat(), -winTop.toFloat())
         frame?.let { bmp ->
             canvas.save()
             if (offsetY != 0f) canvas.translate(0f, offsetY)
@@ -69,6 +77,31 @@ class PetView(context: Context) : View(context) {
             canvas.drawBitmap(fx, null, dst, effectPaint)
         }
         bubbleText?.let { drawBubble(canvas, it, w, h) }
+        canvas.restore()
+    }
+
+    /**
+     * Where this frame is drawn inside the box, in box px, following [onDraw] step by step: the frame's
+     * visible part ([opaque], in frame px; the whole frame when null), mirrored, breathing, turned and
+     * shifted, plus the effect sticker. Written into [out].
+     */
+    fun drawnBounds(opaque: android.graphics.Rect?, out: RectF) {
+        val w = if (boxW > 0) boxW.toFloat() else width.toFloat()
+        val h = if (boxH > 0) boxH.toFloat() else height.toFloat()
+        out.setEmpty()
+        val bmp = frame
+        if (bmp != null) {
+            val sx = w / bmp.width
+            val sy = h / bmp.height
+            val r = opaque ?: android.graphics.Rect(0, 0, bmp.width, bmp.height)
+            visibleRect(r.left * sx, r.top * sy, r.right * sx, r.bottom * sy, w, h, mirror, breath, rotationDeg, pivotFrac, offsetY, out)
+        }
+        effect?.let { fx ->
+            val rise = effectAge * h * 0.05f
+            val cx = w * 0.72f
+            val cy = h * 0.16f - rise
+            out.union(cx - fx.width / 2f, cy - fx.height / 2f, cx + fx.width / 2f, cy + fx.height / 2f)
+        }
     }
 
     private fun drawBubble(canvas: Canvas, text: String, w: Float, h: Float) {
@@ -109,6 +142,45 @@ class PetView(context: Context) : View(context) {
     }
 
     companion object {
+        /**
+         * The box-space bounds of the rectangle [l],[t],[r],[b] (box px, before any transform) after the
+         * transforms of [onDraw]: mirror about the middle, breathing scale about the feet, rotation about
+         * ([w]/2, [h]×[pivot]), then the vertical shift.
+         */
+        fun visibleRect(
+            l: Float, t: Float, r: Float, b: Float, w: Float, h: Float,
+            mirror: Boolean, breath: Float, rotationDeg: Float, pivot: Float, offsetY: Float, out: RectF,
+        ) {
+            var x0 = l
+            var x1 = r
+            if (mirror) { x0 = w - r; x1 = w - l }
+            val sx = 1f - breath * 0.5f
+            val sy = 1f + breath
+            val fy = h * FEET
+            val cx = w / 2f
+            val xs = floatArrayOf(cx + (x0 - cx) * sx, cx + (x1 - cx) * sx)
+            val ys = floatArrayOf(fy + (t - fy) * sy, fy + (b - fy) * sy)
+            val rad = Math.toRadians(rotationDeg.toDouble())
+            val cos = Math.cos(rad).toFloat()
+            val sin = Math.sin(rad).toFloat()
+            val py = h * pivot
+            var minX = Float.MAX_VALUE
+            var minY = Float.MAX_VALUE
+            var maxX = -Float.MAX_VALUE
+            var maxY = -Float.MAX_VALUE
+            for (x in xs) for (y in ys) {
+                val dx = x - cx
+                val dy = y - py
+                val rx = cx + dx * cos - dy * sin
+                val ry = py + dx * sin + dy * cos + offsetY
+                if (rx < minX) minX = rx
+                if (rx > maxX) maxX = rx
+                if (ry < minY) minY = ry
+                if (ry > maxY) maxY = ry
+            }
+            out.set(minX, minY, maxX, maxY)
+        }
+
         /** Feet baseline as a fraction of the frame height (780 / 800). */
         const val FEET = 0.975f
         /** Width / height of every frame (640 / 800). */

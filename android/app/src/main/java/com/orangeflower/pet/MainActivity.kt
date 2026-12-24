@@ -360,6 +360,22 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, on -> Prefs.setDodgeKeyboard(this@MainActivity, on) }
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
         root.addView(Switch(this).apply {
+            text = "穿透模式：点按穿过她，落到下面的应用"
+            textSize = 14f
+            setTextColor(ink)
+            isChecked = Prefs.passThrough(this@MainActivity)
+            setOnCheckedChangeListener { _, on ->
+                Prefs.setPassThrough(this@MainActivity, on)
+                if (PetService.running) startService(Intent(this@MainActivity, PetService::class.java).setAction(PetService.ACTION_PASS_THROUGH))
+            }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+        root.addView(TextView(this).apply {
+            text = "平时她只挡住自己身上那一小块，旁边的空白处可以照常点。打游戏、看视频时可以打开穿透：她变得稍微透明一点（系统要求这样才放行点按），点不到她，" +
+                "想聊天就点通知里的“聊天”。通知里也能一键开关穿透。"
+            textSize = 12f
+            setTextColor(muted)
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(2) })
+        root.addView(Switch(this).apply {
             text = "摸头、戳、拎起来甩等互动交给模型回应"
             textSize = 14f
             setTextColor(ink)

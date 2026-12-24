@@ -3,7 +3,9 @@ package com.orangeflower.pet
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Rect
 import android.util.LruCache
+import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
 /**
@@ -48,6 +50,19 @@ class Sprites(private val context: Context, val skin: Skin = Skins.active(contex
         return load("frame:$name", frameHeight, fitLongestSide = false) { skin.frameStream(context, name) }
     }
 
+    private val opaque = WeakHashMap<Bitmap, Rect>()
+
+    /**
+     * The part of [bmp] that is not see-through, in its own pixels (null when it is all clear).
+     * Worked out once per scaled frame; the pet's window is shrunk to it so taps beside her reach the app below.
+     */
+    fun opaqueBounds(bmp: Bitmap): Rect? {
+        opaque[bmp]?.let { return if (it.isEmpty) null else it }
+        val r = Sprites.opaqueBounds(bmp)
+        opaque[bmp] = r ?: Rect()
+        return r
+    }
+
     /** Effect sticker scaled so its longest side is [size] px. */
     fun effect(name: String, size: Int): Bitmap? =
         load("fx:$name", size, fitLongestSide = true) { context.assets.open("pet/fx_$name.webp") }
@@ -68,5 +83,35 @@ class Sprites(private val context: Context, val skin: Skin = Skins.active(contex
         }
         cache.put(key, bmp)
         return bmp
+    }
+
+    companion object {
+        /** Smallest rectangle holding every pixel of [bmp] that is more than faintly visible; null if none. */
+        fun opaqueBounds(bmp: Bitmap): Rect? {
+            val w = bmp.width
+            val h = bmp.height
+            val row = IntArray(w)
+            var left = w
+            var right = -1
+            var top = -1
+            var bottom = -1
+            for (y in 0 until h) {
+                bmp.getPixels(row, 0, w, 0, y, w, 1)
+                var first = -1
+                var last = -1
+                for (x in 0 until w) {
+                    if ((row[x] ushr 24) > 16) {
+                        if (first < 0) first = x
+                        last = x
+                    }
+                }
+                if (first < 0) continue
+                if (top < 0) top = y
+                bottom = y
+                if (first < left) left = first
+                if (last > right) right = last
+            }
+            return if (top < 0) null else Rect(left, top, right + 1, bottom + 1)
+        }
     }
 }
