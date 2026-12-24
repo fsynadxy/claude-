@@ -45,19 +45,19 @@ class PetBoundsTest {
         val w = 152f
         val h = 190f
         val body = RectF(40f, 30f, 110f, 186f)
+        class Case(val mirror: Boolean, val breath: Float, val rot: Float, val pivot: Float, val offY: Float)
         val cases = listOf(
-            arrayOf(false, 0f, 0f, 0.975f, 0f),
-            arrayOf(true, 0f, 0f, 0.975f, 0f),
-            arrayOf(false, 0.012f, 0f, 0.975f, 0f),
-            arrayOf(false, 0f, 16f, 0.17f, 0f),
-            arrayOf(true, 0.006f, -12f, 0.05f, 3.5f),
-            arrayOf(false, 0f, 7f, 0.975f, -4f),
+            Case(false, 0f, 0f, 0.975f, 0f),
+            Case(true, 0f, 0f, 0.975f, 0f),
+            Case(false, 0.012f, 0f, 0.975f, 0f),
+            Case(false, 0f, 16f, 0.17f, 0f),
+            Case(true, 0.006f, -12f, 0.05f, 3.5f),
+            Case(false, 0f, 7f, 0.975f, -4f),
         )
         for (c in cases) {
             val out = RectF()
-            PetView.visibleRect(body.left, body.top, body.right, body.bottom, w, h,
-                c[0] as Boolean, c[1] as Float, c[2] as Float, c[3] as Float, c[4] as Float, out)
-            assertRect(reference(body, w, h, c[0] as Boolean, c[1] as Float, c[2] as Float, c[3] as Float, c[4] as Float), out)
+            PetView.visibleRect(body.left, body.top, body.right, body.bottom, w, h, c.mirror, c.breath, c.rot, c.pivot, c.offY, out)
+            assertRect(reference(body, w, h, c.mirror, c.breath, c.rot, c.pivot, c.offY), out)
         }
     }
 
