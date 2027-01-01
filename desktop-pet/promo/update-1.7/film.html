@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Clau娘 1.7.0 更新说明（）</title>
+<style>
+@font-face { font-family: "F"; src: url("assets/zhimangxing.woff2") format("woff2"); }
+html, body { margin: 0; background: #111; color: #ddd; font: 14px sans-serif; }
+canvas { display: block; width: 100vw; height: 56.25vw; cursor: pointer; }
+body.export canvas { width: 1920px; height: 1080px; }
+body.export p { display: none; }
+p { margin: 8px 12px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080" aria-label="Clau娘 1.7.0 更新短片"></canvas>
+<p>点一下画面播放或暂停</p>
+<script src="../claurie/crayon.js"></script>
+<script>
+(async function () {
+  "use strict";
+  const { R, E, S, fill, line, obj, scribble, layer, flower, canvas, seed, rnd, INK, path } = K;
+  const W = 1920, H = 1080, cv = document.getElementById("c"); let ctx = cv.getContext("2d");
+  const exportMode = location.search.includes("export");
+  if (exportMode) document.body.classList.add("export");
+  const TL = await (await fetch("timeline.json")).json(), V = TL.lines, C = TL.cuts, B = TL.beat;
+
+  // ------------------------------------------------------------ frames: c Claude, d Claudette, r Claurie, oc / od the old drawings
+  const N = await (await fetch("assets/frames.json")).json(), img = {};
+  await Promise.all(Object.entries(N).flatMap(([a, n]) => Array.from({ length: n }, (_, i) => new Promise((ok, no) => {
+    const im = new Image(); im.onload = ok; im.onerror = () => no(new Error(a + i)); im.src = `assets/${a}_${String(i + 1).padStart(2, "0")}.webp`; img[a + "#" + i] = im;
+  }))));
+  await document.fonts.load('80px "F"', "更新（）"); await document.fonts.ready;
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), prog = (t, a, b) => clamp((t - a) / (b - a), 0, 1), lerp = (a, b, k) => a + (b - a) * k;
+  const out = (k) => 1 - Math.pow(1 - k, 3), back = (k) => 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2), hash = (n) => { const x = Math.sin(n * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
+  const speaking = (t, w) => Object.values(V).some((v) => (!w || v.who === w) && t >= v.t && t < v.t + v.d);
+  const on = (t, id, a = 0, b = 0) => t >= V[id].t - a && t < V[id].t + V[id].d + b;
+  const at = (g, x, y, fn, rot = 0, sx = 1, sy = sx) => { g.save(); g.translate(x, y); if (rot) g.rotate(rot); g.scale(sx, sy); fn(g); g.restore(); };
+  const CREAM = "#FFF1DA", ORANGE = "#EE7A30";
+
+  // one frame of somebody; feet at (x, y). s = 1 is the size the new frames were drawn at
+  function put(w, a, i, x, y, s, o = {}) {
+    const k = `${w}_${a}`, im = img[k + "#" + (((i % N[k]) + N[k]) % N[k])], z = im.width < 1000 ? 1.6 : 1;
+    ctx.save(); if (o.alpha !== undefined) ctx.globalAlpha *= o.alpha; ctx.translate(x, y); if (o.rot) ctx.rotate(o.rot); ctx.scale((o.flip ? -1 : 1) * s * z * (o.sx || 1), s * z * (o.sy || 1)); ctx.drawImage(im, -im.width / 2, -im.height * 0.975); ctx.restore();
+  }
+  // which face she is making: blinks now and then, moves her mouth on her own lines
+  function face(w, t) {
+    const who = w.slice(-1), p = { c: 900, d: 2100, r: 300 }[who];
+    if (speaking(t, who)) { const m = Math.floor(t * 9) % 4; return m === 0 ? ["talk", 0] : m === 2 ? ["idle", 0] : ["talk", 1]; }
+    const b = (t * 1000 + p) % 3100; return b < 60 || (b > 150 && b < 210) ? ["blink", 0] : b < 150 ? ["blink", 1] : ["idle", 0];
+  }
+  const stand = (w, t, x, y, s, o = {}) => { const [a, i] = face(w, t); put(w, a, i, x, y, s, { ...o, sy: (o.sy || 1) * (1 + 0.006 * Math.sin(t * 2.1 + w.charCodeAt(0))) }); };
+
+  // ------------------------------------------------------------ handwriting
+  function layout(txt, size, track = 0.88, g = ctx) { g.save(); g.font = `${size}px "F"`; const pos = []; let px = 0; for (const ch of txt) { pos.push(px); px += g.measureText(ch).width * (/[0-9.]/.test(ch) ? 1 : track); } g.restore(); return { pos, w: px }; }
+  function write(txt, x, y, size, o = {}) {
+    const cs = [...txt], shown = o.shown === undefined ? cs.length : o.shown, g = o.g || ctx, k = Math.floor((o.t || 0) * 5), { pos, w } = layout(txt, size, o.track, g), x0 = o.align === "left" ? 0 : -w / 2;
+    g.save(); g.translate(x, y); g.rotate((o.rot || 0) * Math.PI / 180); g.font = `${size}px "F"`; g.textBaseline = "alphabetic"; g.lineJoin = "round";
+    for (const pass of o.edge ? [0, 1] : [1]) cs.forEach((ch, i) => {
+      if (i >= shown || (o.drop && i === cs.length - 1)) return;
+      const z = (o.id || 1) * 31 + i; g.save(); g.translate(x0 + pos[i], (hash(z) - 0.5) * size * 0.1 + (hash(z + k * 7) - 0.5) * 2); g.rotate((hash(z + 5) - 0.5) * 0.1 + (hash(z + k * 3) - 0.5) * 0.012);
+      const sc = 0.96 + hash(z + 9) * 0.1; g.scale(sc, sc);
+      if (pass === 0) { g.strokeStyle = o.edge; g.lineWidth = size * 0.17; g.strokeText(ch, 0, 0); } else { g.fillStyle = o.col || INK; g.fillText(ch, 0, 0); }
+      g.restore();
+    });
+    g.restore();
+  }
+  // Claurie's half brackets come off her subtitles and lie about on the floor of the little room
+  const BR = ["c2", "c4", "c6", "c10", "c13", "c13d", "c13f"], SLOT = [[742, 1000, 0.5], [1216, 1004, -0.5], [640, 1006, 1.2], [1310, 1010, 0.8], [560, 1030, -0.9], [1120, 1036, 1.3], [830, 1040, -1.2]];
+  const PILE = [[420, 880, 0.35], [1480, 900, -0.5], [640, 940, 1.2], [1280, 860, 0.25], [830, 870, -0.35], [1100, 950, 1.5], [970, 850, 0.5]];
+  const loose = (id) => V[id].t + V[id].d + 0.3;
+  function bracket(x, y, size, rot, a = 1) { ctx.save(); ctx.globalAlpha *= a; ctx.translate(x, y); ctx.rotate(rot); ctx.font = `${size}px "F"`; ctx.textBaseline = "alphabetic"; ctx.lineJoin = "round"; const w = ctx.measureText("（").width; ctx.strokeStyle = "#2F2A33"; ctx.lineWidth = size * 0.17; ctx.strokeText("（", -w * 0.72, size * 0.36); ctx.fillStyle = "#FFFFFF"; ctx.fillText("（", -w * 0.72, size * 0.36); ctx.restore(); }
+  const WIDE = ["cell", "cell2", "pay", "cell3"];
+  function lying(t) { BR.forEach((id, i) => { if (t >= loose(id) + 0.34) bracket(SLOT[i][0], SLOT[i][1], 124, SLOT[i][2]); }); }
+  function falling(t) {
+    BR.forEach((id, i) => {
+      const v = V[id], f = loose(id), u = t - f; if (u < 0 || u > 0.9) return;
+      const scene = sceneAt(v.t); if (scene !== now) return;
+      const { pos, w } = layout(v.text, v.size), x0 = v.x - w / 2 + pos[pos.length - 1] + v.size * 0.72, y0 = v.y - v.size * 0.36, wide = WIDE.includes(now), P = now === "pile" ? PILE[i] : wide ? SLOT[i] : [x0 + 60, 1400, 2], size = now === "pile" ? 250 : wide ? 124 : v.size;
+      const k = Math.min(1, u / 0.34); if (wide && k >= 1) return; if (k >= 1 && now === "pile") return;
+      bracket(lerp(x0, P[0], k), lerp(y0, P[1], k * k), lerp(v.size, size, k), lerp(0, P[2], k));
+    });
+  }
+  function say(t) {
+    Object.entries(V).forEach(([id, v], i) => {
+      let end = v.end; if (id === "c13b") end = V.c13c.t + V.c13c.d + 0.35;
+      if (t < v.t - 0.04 || t >= end) return;
+      const n = [...v.text].length, shown = Math.ceil(clamp((t - v.t + 0.06) / (v.d * 0.86), 0, 1) * n);
+      write(v.text, v.x, v.y, v.size, { rot: v.rot, col: v.col, edge: v.edge, t, shown, id: i + 2, drop: BR.includes(id) && t >= loose(id) });
+    });
+    falling(t);
+  }
+
+  // ------------------------------------------------------------ small marks
+  const anger = (x, y, r, t) => at(ctx, x, y, (g) => { seed(3 + Math.floor(t * 6)); for (let k = 0; k < 4; k++) at(g, 0, 0, (h) => line(h, S([[r * 0.22, -r], [r * 0.28, -r * 0.3], [r, -r * 0.22]]), r * 0.2, "#D63A22"), k * Math.PI / 2); }, 0, 1 + 0.12 * Math.sin(t * 14));
+  const rays = (x, y, r0, r1, n, t, col = ORANGE, w = 8) => { seed(5 + Math.floor(t * 8)); for (let k = 0; k < n; k++) { const a = k / n * 6.283 + 0.3; line(ctx, [[x + Math.cos(a) * r0, y + Math.sin(a) * r0], [x + Math.cos(a) * r1, y + Math.sin(a) * r1]], w, col); } };
+  const STAR = layer((g) => { const P = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 24 : 54; P.push([64 + Math.cos(a) * r, 64 + Math.sin(a) * r]); } obj(g, P, "#F6C84E", 7); }, 128, 128, 3);
+  const star = (x, y, s, rot = 0) => at(ctx, x, y, (g) => g.drawImage(STAR, -64, -64), rot, s);
+  const PUFF = [0, 1, 2].map((q) => layer((g) => { const P = []; seed(20 + q); const n = 9; for (let i = 0; i < n; i++) { const a0 = i / n * 360, r = 104 + rnd() * 18; for (let j = 0; j < 6; j++) { const a = (a0 + j * 40 / 6) * Math.PI / 180, b = r + Math.sin(j / 6 * Math.PI) * 34; P.push([160 + Math.cos(a) * b, 160 + Math.sin(a) * b]); } } obj(g, P, "#F4E7D3", 7); scribble(g, P, "#DCC7A8", 30, 8, -0.6, 0.35); line(g, P, 7, INK, true); }, 320, 320, 20 + q));
+  const puff = (x, y, s, q = 0, rot = 0, a = 1) => { ctx.save(); ctx.globalAlpha *= a; at(ctx, x, y, (g) => g.drawImage(PUFF[q % 3], -160, -160), rot, s); ctx.restore(); };
+  const HAND = layer((g) => { const P = S([[20, 92], [40, 74], [150, 70], [190, 46], [260, 34], [620, 20], [660, 180], [300, 176], [230, 190], [176, 176], [190, 150], [160, 128], [44, 112]], true); obj(g, P, "#FFE6CF", 9); obj(g, [[330, 14], [1300, -60], [1300, 290], [340, 204]], "#8C98A8", 9); obj(g, [[318, 6], [396, 2], [404, 214], [326, 212]], "#FFF8EA", 8); line(g, S([[196, 150], [240, 148], [262, 130]]), 5); }, 1300, 260, 16);
+  const hand = (x, y, s = 1, rot = 0.35) => at(ctx, x, y, (g) => g.drawImage(HAND, -20, -94), rot, s);
+
+  // ------------------------------------------------------------ the stage
+  const DRAPE = (x0, x1, y1, g) => { const P = [[x0, -20], [x1, -20]]; for (let y = 0; y <= y1; y += 60) P.push([x1 + Math.sin(y * 0.012) * 14, y]); for (let x = x1; x >= x0; x -= 46) P.push([x, y1 + (Math.round((x1 - x) / 46) % 2) * 20]); obj(g, P, "#B4472F", 9); for (let x = x0 + 50; x < x1 - 10; x += 62) line(g, S([[x, 0], [x + 10, y1 * 0.35], [x - 8, y1 * 0.7], [x, y1 - 10]]), 6, "#7E2A1C"); scribble(g, P, "#D9694A", 62, 12, 1.45, 0.3); line(g, P, 9, INK, true); };
+  const STAGE = layer((g) => {
+    fill(g, R(0, 0, W, 880), "#A8C8BE"); scribble(g, R(0, 0, W, 880), "#93B8AC", 60, 22, -0.45, 0.4);
+    for (let i = 0; i < 13; i++) { const x = 190 + i * 124, y = 96 + Math.sin(i / 12 * Math.PI) * 46; obj(g, [[x, y], [x + 82, y + 4], [x + 38, y + 84]], ["#F2A65A", CREAM, "#D9653B", "#7FA08F"][i % 4], 5); } line(g, S([[150, 92], [520, 132], [960, 146], [1400, 132], [1800, 92]]), 6);
+    fill(g, R(0, 862, W, 240), "#CF9763"); scribble(g, R(0, 862, W, 240), "#DDAA78", 40, 12, 0.04, 0.4); for (const y of [918, 990]) line(g, [[0, y], [W, y]], 4, "#A87445"); for (let i = -6; i <= 6; i++) line(g, [[960 + i * 150, 866], [960 + i * 205, 1080]], 4, "#A87445"); line(g, [[0, 862], [W, 860]], 9);
+    DRAPE(-30, 168, 900, g); DRAPE(1752, 1950, 900, g);
+  }, W, H, 11);
+  const CURTAIN = layer((g) => { DRAPE(-10, 1000, 1040, g); }, 1040, H, 12);
+  const curtain = (k) => { const x = out(k) * 1010; ctx.drawImage(CURTAIN, -20 - x, 0); ctx.save(); ctx.translate(W + 20 + x, 0); ctx.scale(-1, 1); ctx.drawImage(CURTAIN, 0, 0); ctx.restore(); };
+  // the blackboard (800 x 780, its picture area is 760 x 470 at 20, 20)
+  const BOARD = layer((g) => { obj(g, [[140, 480], [176, 480], [120, 760], [84, 760]], "#B9835A", 7); obj(g, [[624, 480], [660, 480], [716, 760], [680, 760]], "#B9835A", 7); obj(g, R(4, 4, 792, 502, 10), "#B9835A", 8); obj(g, R(30, 30, 740, 450, 4), "#35564D", 7); scribble(g, R(34, 34, 732, 442), "#476B60", 46, 20, -0.3, 0.4); obj(g, R(300, 500, 200, 20, 4), "#A06E48", 6); fill(g, R(330, 488, 46, 12), "#F6F0DC"); fill(g, R(392, 488, 34, 12), "#F2A65A"); }, 800, 780, 13);
+  const CH = "#F4EEDC", CO = "#F7A868";
+  const ck = (g, P, w = 7, col = CH, closed = false) => line(g, P, w, col, closed, 0.16);
+  const ct = (g, s, x, y, z, rot = 0, col = CH) => write(s, x, y, z, { g, rot, col, id: 7 });
+  const girl = (g, x, y, k, book) => at(g, x, y, (h) => { ck(h, E(0, 0, 46, 42), 7, CH, true); ck(h, S([[-44, -14], [-70, 40], [-58, 120], [-84, 170]]), 7, CO); ck(h, S([[44, -14], [72, 40], [56, 120], [86, 170]]), 7, CO); ck(h, S([[-44, -8], [-10, -26], [2, -2], [20, -24], [44, -6]]), 6, CO); for (let i = 0; i < 5; i++) ck(h, E(40 + Math.cos(i * 1.256) * 15, -40 + Math.sin(i * 1.256) * 15, 9), 5, CO, true); ck(h, [[-22, 48], [-62, 178], [62, 178], [22, 48]], 7, CH, true); ck(h, [[-20, 180], [-20, 222]], 7); ck(h, [[20, 180], [20, 222]], 7); h.fillStyle = CH; h.fillRect(-20, 2, 7, 11); h.fillRect(14, 2, 7, 11); if (book) ck(h, R(-40, 78, 50, 40), 6, CO, true); }, 0, k);
+  const wave = (g, x, y, n, a, col = CH) => { seed(n * 7 + 1); for (let i = 0; i < n; i++) { const h = a * (0.35 + rnd() * 0.65); ck(g, [[x + i * 21, y - h], [x + i * 21, y + h]], 8, col); } };
+  const PAGE = {
+    hello: layer((g) => { ct(g, "更新说明", 380, 218, 176, -2); ck(g, S([[170, 262], [380, 250], [600, 266]]), 7, CO); ct(g, "1.5.1 到 1.7.0", 380, 372, 104, 1); }, 760, 470, 2),
+    p151: layer((g) => { ct(g, "1.5.1", 170, 122, 120, -4, CO); ct(g, "立绘", 190, 320, 176, -2); ck(g, R(414, 36, 282, 400), 9, CH, true); ck(g, R(434, 56, 242, 360), 5, CO, true); girl(g, 555, 158, 1.05, true); }, 760, 470, 3),
+    p152: layer((g) => { ct(g, "1.5.2", 160, 112, 116, -4, CO); girl(g, 210, 196, 0.66, true); girl(g, 566, 196, 0.66, false); ck(g, S([[310, 206], [390, 180], [462, 200]]), 8); ck(g, [[440, 178], [464, 200], [436, 216]], 8); ck(g, S([[464, 268], [390, 292], [314, 272]]), 8); ck(g, [[338, 252], [312, 272], [340, 294]], 8); wave(g, 130, 406, 9, 30); wave(g, 486, 406, 9, 46, CO); }, 760, 470, 4),
+    photo: layer((g) => { ct(g, "1.5.2", 160, 112, 116, -4, CO); at(g, 220, 290, (h) => { ck(h, R(-130, -110, 260, 236), 8, CH, true); ck(h, R(-108, -90, 216, 160), 5, CH, true); ck(h, [[-62, 44], [70, 44], [70, -8], [-62, 10]], 7, CO, true); ck(h, [[-62, 10], [20, -42], [70, -8]], 7, CO); ck(h, E(18, -54, 11), 6, "#F08A7A", true); }, -0.06); ck(g, S([[424, 240], [446, 150], [580, 116], [716, 156], [736, 262], [640, 338], [520, 334], [452, 384], [468, 312]], true), 8, CH, true); ct(g, "给我留", 584, 218, 78, -2); ct(g, "一块", 590, 296, 78, 1); }, 760, 470, 5),
+    p153: layer((g) => { ct(g, "1.5.3", 160, 112, 116, -4, CO); ck(g, [[420, 250], [680, 250], [680, 430], [420, 430]], 9, CH, true); ck(g, [[420, 250], [372, 196]], 9); ck(g, [[680, 250], [726, 196]], 9); ct(g, "语音包", 550, 372, 84, 0, CO); wave(g, 90, 262, 11, 54); ck(g, S([[330, 232], [440, 130], [548, 200]]), 8, CO); ck(g, [[520, 172], [548, 202], [560, 160]], 8, CO); ct(g, "你找的声音", 190, 400, 76, -2); }, 760, 470, 6),
+    p160: layer((g) => { ct(g, "1.6.0", 160, 112, 116, -4, CO); at(g, 230, 290, (h) => { ck(h, R(-120, -130, 240, 280, 10), 8, CH, true); for (let i = 0; i < 4; i++) { ck(h, [[-66, -74 + i * 58], [92, -76 + i * 58]], 6); ck(h, E(-92, -76 + i * 58, 6), 6, CO, true); } }, -0.05); at(g, 558, 270, (h) => { ck(h, S([[-96, 80], [-70, 40], [-62, -40], [0, -96], [62, -40], [70, 40], [96, 80]]).concat([[-96, 80]]), 9, CO); ck(h, E(0, 104, 18), 8, CO, true); ck(h, S([[-120, -60], [-142, -10], [-124, 36]]), 7); ck(h, S([[120, -60], [142, -10], [124, 36]]), 7); }, 0.08); }, 760, 470, 7),
+    p170: layer((g) => { ct(g, "1.7.0", 380, 300, 260, -3); ck(g, S([[150, 352], [380, 334], [620, 356]]), 9, CO); }, 760, 470, 8),
+    fin: layer((g) => { ct(g, "Clau娘", 180, 190, 126, -2, CO); ct(g, "1.7.0", 582, 190, 140, 1); ct(g, "GitHub", 176, 320, 92, 0); ct(g, "Releases", 582, 320, 92, 0); }, 760, 470, 9),
+  };
+  const PO = ["hello", "p151", "p152", "photo", "p153", "p160", "p170"];
+  const pageAt = (t) => { let n = "hello"; for (const k of PO) if (C[k] && t >= C[k]) n = k; return n; };
+  function board(t, page) {
+    ctx.drawImage(BOARD, 560, 150); const i = PO.indexOf(page), from = page === "hello" ? C.curtain + 0.2 : C[page], k = prog(t, from, from + 0.5);
+    ctx.save(); ctx.beginPath(); ctx.rect(594, 184, 732, 442); ctx.clip();
+    const X = 594 + 740 * k; if (k < 1 && i > 0) { ctx.save(); ctx.beginPath(); ctx.rect(X, 184, 760, 442); ctx.clip(); ctx.drawImage(PAGE[PO[i - 1]], 580, 170); ctx.restore(); }
+    ctx.save(); ctx.beginPath(); ctx.rect(580, 184, X - 580, 442); ctx.clip(); ctx.drawImage(PAGE[page], 580, 170); ctx.restore(); ctx.restore();
+    if (k > 0 && k < 1) at(ctx, X, 400 + Math.sin(k * 22) * 120, (g) => { seed(4); obj(g, R(-28, -62, 56, 124, 8), "#F2A65A", 7); obj(g, R(-28, -62, 22, 124, 6), "#FFF8EC", 6); }, 0.15);
+  }
+  // after the accident: two halves, k = how far they have come apart
+  const CRACK = [[430, -20], [396, 90], [452, 180], [372, 270], [440, 350], [384, 440], [420, 560], [400, 800]];
+  const halves = (page) => [0, 1].map((h) => layer((g) => { g.save(); path(g, h ? CRACK.concat([[820, 800], [820, -20]]) : CRACK.concat([[-20, 800], [-20, -20]])); g.clip(); g.drawImage(BOARD, 0, 0); g.drawImage(PAGE[page], 20, 20); g.restore(); line(g, CRACK.slice(0, 7), 9, INK); }, 800, 780, 15));
+  const BROKEN = halves("p170"), FIXED = halves("fin");
+  function broken(k, L = BROKEN) { at(ctx, 560, 150 + k * 60, (g) => { at(g, 110, 760, (h) => h.drawImage(L[0], -110, -760), -0.34 * k); at(g, 690, 760, (h) => h.drawImage(L[1], -690, -760), 0.34 * k); }); }
+  const TAPE = layer((g) => { for (const [x, y, r] of [[420, 74, 0.16], [414, 372, -0.12], [394, 452, 0.14]]) at(g, x, y, (h) => { obj(h, R(-74, -19, 148, 38), "#F2D98C", 6); line(h, [[-60, 0], [60, 2]], 3, "#D9B95E"); }, r); }, 800, 780, 17);
+  function mended(t, L = BROKEN) { at(ctx, 960, 910, (g) => { g.translate(-400, -760); at(g, 110, 760, (h) => h.drawImage(L[0], -110, -760), 0.008); at(g, 690, 760, (h) => h.drawImage(L[1], -690, -748), 0.014); g.drawImage(TAPE, 0, 0); }, 0.022 + Math.sin(t * 1.3) * 0.004); }
+  const LX = 380, RX = 1545, FY = 940, SZ = 0.62;
+
+  // ------------------------------------------------------------ Claurie in the quilt, in the same coordinates as her frames
+  const LIP = S([[214, 540], [290, 582], [400, 604], [512, 610], [624, 604], [734, 582], [810, 540]]);
+  const ROLL_BACK = layer((g) => { const e = (k) => S([[198 + k, 545], [300 + k * 0.6, 474 + k * 0.8], [512, 446 + k * 0.8], [724 - k * 0.6, 474 + k * 0.8], [826 - k, 545], [700, 620], [512, 640], [324, 620]], true); obj(g, e(0), "#FFF6E6", 11); fill(g, e(40), "#6F86AC"); }, 1024, 1280, 21);
+  const ROLL = layer((g) => {
+    const side = [[214, 580], [176, 660], [206, 742], [152, 830], [190, 918], [158, 1000], [212, 1078], [196, 1126], [268, 1172]], L = S(side), M = S(side.map(([x, y]) => [1024 - x, y])).reverse();
+    const P = L.concat(S([[268, 1172], [400, 1186], [512, 1178], [630, 1188], [756, 1172]])).concat(M);
+    obj(g, P, "#9CB8DC", 11); g.save(); path(g, P); g.clip();
+    for (let k = -6; k < 12; k++) for (const d of [1, -1]) for (let q = 0; q < 26; q += 2) { const x = (d > 0 ? k * 120 : 1024 - k * 120) + d * q * 24, y = 560 + q * 26; line(g, [[x, y], [x + d * 22, y + 24]], 4, "#7D9AC4"); }
+    for (const [x, y] of [[300, 690], [520, 710], [730, 676], [262, 842], [430, 838], [640, 846], [790, 850], [330, 1004], [700, 1000], [420, 1130], [610, 1128]]) flower(g, x, y, 34, "#FFF8EC", 4, "#EE7A30");
+    obj(g, S([[690, 600], [660, 760], [706, 920], [668, 1080], [690, 1200]]).concat(S([[740, 1200], [716, 1080], [754, 920], [708, 760], [738, 600]])), "#FFF6E6", 7);
+    for (const y of [742, 918, 1078]) { g.fillStyle = "rgba(60,80,130,.18)"; g.beginPath(); g.ellipse(512, y + 34, 360, 24, 0, 0, 7); g.fill(); for (const [x, h] of [[240, 42], [330, 30], [420, 46], [600, 40], [800, 36]]) { line(g, S([[x, y + 34], [x - 10, y + 34 + h * 0.5], [x + 4, y + 34 + h]]), 5, "#6C88B4"); line(g, S([[x + 30, y - 4], [x + 38, y - 4 - h * 0.5], [x + 26, y - 4 - h * 0.8]]), 5, "#6C88B4"); } }
+    g.restore(); line(g, P, 11, INK, true);
+    const C2 = S([[826, 552], [752, 640], [632, 668], [512, 676], [392, 668], [272, 640], [198, 552]]); obj(g, LIP.concat(C2), "#FFF6E6", 10); for (const [x, y] of [[300, 616], [396, 640], [500, 648], [604, 644], [710, 624]]) line(g, S([[x, y - 14], [x + 6, y + 4], [x - 2, y + 18]]), 5, "#D9C6A6");
+    for (const [y, a, b] of [[738, 204, 24], [914, 188, 28], [1074, 210, 22]]) { const Q = S([[a, y], [350, y + b], [512, y + b + 6], [674, y + b], [1024 - a, y]]); line(g, Q, 34, INK, false, 0.02); line(g, Q, 21, "#E3C27C", false, 0.02); for (let i = 2; i < Q.length - 1; i += 1) line(g, [[Q[i][0] - 7, Q[i][1] + 8], [Q[i][0] + 7, Q[i][1] - 8]], 4, "#9A7236"); }
+    at(g, 500, 946, (h) => { for (const [w, c] of [[26, INK], [15, "#E3C27C"]]) { line(h, S([[0, 0], [-74, -58], [-120, -14], [-70, 26], [0, 0]]), w, c, false, 0.02); line(h, S([[0, 0], [78, -62], [122, -18], [74, 24], [0, 0]]), w, c, false, 0.02); line(h, S([[-4, 6], [-44, 62], [-26, 116]]), w, c, false, 0.02); line(h, S([[4, 6], [48, 56], [40, 106]]), w, c, false, 0.02); } obj(h, E(0, 0, 24, 21), "#E3C27C", 8); });
+  }, 1024, 1280, 22);
+  function roll(t, x, y, s, o = {}) {
+    const [a, i] = o.face || face("r", t), im = img[`r_${a}#${i}`], g = ctx, tilt = o.tilt || 0;
+    g.save(); g.translate(x, y); if (o.rot) g.rotate(o.rot); g.scale(s * (o.sx || 1), s * (o.sy || 1)); g.translate(-512, -1248);
+    g.save(); g.beginPath(); g.rect(0, 1120, 1024, 160); g.clip(); g.drawImage(img["r_idle#0"], 0, 0); g.restore();
+    g.drawImage(ROLL_BACK, 0, 0);
+    g.save(); g.beginPath(); g.moveTo(-200, -200); g.lineTo(1224, -200); g.lineTo(1224, 470); g.lineTo(824, 540); for (const p of LIP.slice().reverse()) g.lineTo(p[0], p[1] + 10); g.lineTo(200, 540); g.lineTo(-200, 470); g.closePath(); g.clip();
+    g.translate(512, 560 + (o.peek || 0)); g.rotate(tilt); g.translate(-512, -560); g.drawImage(im, 0, 0); g.restore();
+    g.drawImage(ROLL, 0, 0); g.restore();
+  }
+  // hopping along: y offset and squash for a phase
+  const hopAt = (p) => { const f = p - Math.floor(p), a = Math.sin(Math.min(1, f / 0.78) * Math.PI); return { dy: -a * 92, sy: f > 0.78 ? 0.95 : 1 + a * 0.04, sx: f > 0.78 ? 1.04 : 1 - a * 0.02 }; };
+
+  // ------------------------------------------------------------ the little room
+  const CELLR = layer((g) => {
+    fill(g, R(0, 0, W, 860), "#6A6488"); scribble(g, R(0, 0, W, 860), "#7A7499", 70, 26, -0.4, 0.4); for (let r = 0; r < 9; r++) { line(g, [[0, 92 + r * 96], [W, 90 + r * 96]], 4, "#4F496C"); for (let k = 0; k < 10; k++) line(g, [[k * 210 + (r % 2) * 105, 92 + r * 96], [k * 210 + (r % 2) * 105, 2 + r * 96]], 4, "#4F496C"); }
+    obj(g, R(616, 60, 170, 124, 6), "#2A3157", 9); obj(g, E(740, 104, 20), "#F8E3A8", 4, "#8A7A55"); for (const x of [650, 690, 730, 766]) line(g, [[x, 62], [x, 182]], 11, "#3B3550");
+    at(g, 150, 190, (h) => { obj(h, R(-84, -104, 168, 208), CREAM, 6); write("坦白", 0, -14, 76, { g: h, col: "#743A2A" }); write("从宽", 0, 70, 76, { g: h, col: "#743A2A" }); }, -0.06);
+    fill(g, R(0, 846, W, 260), "#8A7F92"); scribble(g, R(0, 846, W, 260), "#9A8FA2", 50, 16, 0.05, 0.4); line(g, [[0, 846], [W, 844]], 9); for (const y of [920, 1000]) line(g, [[0, y], [W, y]], 4, "#665C72");
+  }, W, H, 31);
+  const PLATE = (g, note) => { obj(g, E(0, 0, 200, 62), "#FFFDF6", 9); line(g, E(0, -4, 148, 40), 5, "#C9B79C", true); seed(8); for (let i = 0; i < 16; i++) fill(g, E((rnd() - 0.5) * 210, (rnd() - 0.5) * 44 - 4, 5 + rnd() * 9, 4 + rnd() * 5), rnd() < 0.5 ? "#D98B4A" : "#F2D0A0"); fill(g, S([[-60, -6], [-20, -18], [30, -10], [10, 4], [-40, 6]], true), "#FFF3E0"); line(g, [[90, 34], [226, -44]], 11, "#8D8797"); line(g, [[90, 34], [72, 46]], 20, "#8D8797"); if (note) at(g, -290, -70, (h) => { obj(h, R(-120, -84, 240, 168), "#F7DE8C", 7); write("Claudette的", 0, -12, 62, { g: h, col: "#743A2A", rot: -2 }); write("别动", 0, 58, 72, { g: h, col: "#C23A22", rot: 1 }); }, -0.08); };
+  const DESK = layer((g) => { obj(g, R(20, 60, 420, 46, 8), "#9A6A48", 8); obj(g, [[50, 106], [86, 106], [80, 330], [44, 330]], "#845638", 7); obj(g, [[376, 106], [412, 106], [418, 330], [382, 330]], "#845638", 7); at(g, 290, 54, (h) => PLATE(h, false), 0, 0.44); at(g, 120, 30, (h) => { obj(h, R(-46, -28, 92, 60), "#F7DE8C", 6); line(h, [[-26, -8], [26, -10]], 5); line(h, [[-26, 10], [18, 8]], 5); }, -0.1); }, 460, 350, 32);
+  const LAMP = layer((g) => { line(g, [[150, -10], [150, 92]], 9, "#2F2A33"); obj(g, [[112, 90], [188, 90], [270, 190], [30, 190]], "#4D7468", 9); fill(g, E(150, 192, 112, 20), "#FFF0B8"); line(g, E(150, 192, 116, 22), 7, INK, true); }, 300, 230, 33);
+  const DIM = (() => { const c = canvas(W, H), g = c.getContext("2d"); g.fillStyle = "#565080"; g.fillRect(0, 0, W, H); g.globalCompositeOperation = "lighter"; const a = g.createRadialGradient(960, 620, 120, 960, 640, 1000); a.addColorStop(0, "#A9AF7F"); a.addColorStop(0.55, "#6E6A52"); a.addColorStop(1, "#000"); g.fillStyle = a; g.fillRect(0, 0, W, H); return c; })();
+  const mul = (c, x = 0, y = 0) => { ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.drawImage(c, x, y); ctx.restore(); };
+  const swing = (t) => Math.sin((t - C.cell) * 1.9) * (now === "up" || now === "cell" ? 0.12 : 0.07);
+  function lamp(t, x = 960, k = 1) {
+    const a = swing(t), tip = [x - Math.sin(a) * 190 * k, 190 * k];
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; const q = ctx.createLinearGradient(tip[0], tip[1], tip[0] - a * 700, 1000); q.addColorStop(0, "rgba(255,226,150,0.17)"); q.addColorStop(1, "rgba(255,226,150,0.02)"); ctx.fillStyle = q; ctx.beginPath(); ctx.moveTo(tip[0] - 100 * k, tip[1]); ctx.lineTo(tip[0] + 100 * k, tip[1]); ctx.lineTo(tip[0] + 560 - a * 800, 1080); ctx.lineTo(tip[0] - 560 - a * 800, 1080); ctx.fill(); ctx.restore();
+    at(ctx, x, 0, (g) => g.drawImage(LAMP, -150, 0), a, k);
+  }
+  function wide(t, o = {}) {
+    ctx.drawImage(CELLR, 0, 0);
+    const c = o.c || (() => stand("c", t, 440, 930, 0.6)), d = o.d || (() => stand("d", t, 1478, 950, 0.6)); c(); ctx.drawImage(DESK, 214, 700); d();
+    ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = "#2A2140"; ctx.beginPath(); ctx.ellipse(960, 962, 210, 26, 0, 0, 7); ctx.fill(); ctx.restore();
+    lying(t); roll(t, 960, 966, 0.6, o.r || {}); mul(DIM); lamp(t);
+  }
+  const DARKBG = layer((g) => { fill(g, R(0, 0, W, H), "#3E3958"); scribble(g, R(0, 0, W, H), "#4B4568", 76, 30, -0.45, 0.45); }, W, H, 34);
+  const GLOW = (() => { const c = canvas(W, H), g = c.getContext("2d"), a = g.createRadialGradient(960, 240, 60, 960, 420, 1150); a.addColorStop(0, "#FFFFFF"); a.addColorStop(0.45, "#E6DCD8"); a.addColorStop(1, "#6A6290"); g.fillStyle = a; g.fillRect(0, 0, W, H); return c; })();
+  const glow = (x = 960) => { ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.drawImage(GLOW, x - 960, 0); if (x > 960) ctx.drawImage(GLOW, 0, 0, 1, H, 0, 0, x - 960, H); if (x < 960) ctx.drawImage(GLOW, W - 1, 0, 1, H, x + 960, 0, 960 - x, H); ctx.restore(); };
+  const close = (bg = DARKBG) => ctx.drawImage(bg, 0, 0);
+
+  // ------------------------------------------------------------ other backgrounds and props
+  const WARM = layer((g) => { fill(g, R(0, 0, W, H), "#F3DAB4"); scribble(g, R(0, 0, W, H), "#EBC893", 76, 30, -0.45, 0.45); }, W, H, 41);
+  const GREEN = layer((g) => { fill(g, R(0, 0, W, H), "#B5D0C4"); scribble(g, R(0, 0, W, H), "#A2C2B4", 76, 30, -0.45, 0.45); }, W, H, 42);
+  const NOTE = layer((g) => { obj(g, R(20, 20, 820, 800, 8), "#FFF8EA", 9); for (let i = 0; i < 5; i++) line(g, [[70, 250 + i * 130], [790, 246 + i * 130]], 4, "#E3C9A2"); line(g, [[150, 30], [150, 812]], 4, "#E9A58B"); for (let i = 0; i < 8; i++) obj(g, E(70, 90 + i * 94, 12), "#F3DAB4", 5); }, 860, 850, 43);
+  const PHONE = layer((g) => { fill(g, R(0, 0, W, H), "#9CC6D6"); scribble(g, R(0, 0, W, H), "#8AB8CA", 70, 28, 0.4, 0.45); for (const [x, y, k] of [[260, 260, 1.3], [1640, 210, 1], [1500, 560, 0.8]]) { const P = S([[x - 90 * k, y + 30], [x - 70 * k, y - 10], [x - 20 * k, y - 40], [x + 35 * k, y - 24], [x + 80 * k, y - 6], [x + 92 * k, y + 30]], true); obj(g, P, "#FFFDF6", 6, "#7FA4B2"); } obj(g, S([[-20, 1100], [-20, 820], [300, 760], [700, 830], [1100, 770], [1500, 830], [1940, 760], [1940, 1100]], true), "#9DBE7A", 9, "#5E7B45"); obj(g, R(60, 50, 330, 90, 40), "#FFF8EA", 7); obj(g, E(108, 95, 28), "#F6C84E", 6); write("1024", 250, 122, 84, { g }); }, W, H, 44);
+  const BUTTON = layer((g) => { obj(g, R(10, 22, 520, 210, 46), "#B9562B", 9); obj(g, R(10, 8, 520, 196, 46), "#F08A3E", 9); write("领取", 270, 158, 150, { g, col: "#FFF8EA" }); }, 540, 250, 45);
+  const TITLE = layer((g) => { fill(g, R(0, 0, W, H), "#1E1A26"); for (const [i, w] of [[60, 9], [92, 4]]) line(g, R(i, i, W - 2 * i, H - 2 * i, 30), w, "#EBD9B8", true); for (const [x, y] of [[150, 150], [1770, 150], [150, 930], [1770, 930]]) flower(g, x, y, 62, "#EE7A30", 5); write("小剧场", 960, 540, 300, { g, col: "#F6EBD3" }); write("蛋糕去哪了", 960, 760, 150, { g, col: "#F2A65A", rot: -1 }); }, W, H, 46);
+  const CARD = (w, h) => layer((g) => { fill(g, R(14, 20, w - 24, h - 24, 40), "#D9BE95"); obj(g, R(8, 8, w - 24, h - 24, 40), "#FFFBF2", 8); }, w, h, 47);
+  const CARD1 = CARD(1180, 800), CARD3 = CARD(540, 800);
+  function toggle(x, y, k, s = 1) { at(ctx, x, y, (g) => { seed(9); obj(g, R(-90, -46, 180, 92, 44), K.mix("#CFC7BC", "#E98A4A", k), 8); obj(g, E(lerp(-44, 44, k), 0, 36), "#FFFFFF", 7); }, 0, s); }
+  const EASEL = layer((g) => { obj(g, R(20, 20, 500, 740, 6), "#C08A5E", 10); fill(g, R(56, 56, 428, 668), "#FFF8EA"); const P = S([[0, 10], [270, -4], [540, 10], [552, 300], [540, 560], [470, 600], [400, 556], [330, 610], [250, 566], [170, 616], [90, 566], [10, 592], [-10, 300]], true).map(([x, y]) => [x + 10, y + 14]); obj(g, P, "#8E6F9E", 10); for (const x of [90, 190, 300, 410, 500]) line(g, S([[x, 30], [x + 14, 250], [x - 8, 560]]), 6, "#674E76"); write("自己去看", 280, 300, 124, { g, col: "#FFF3DF", rot: -5 }); }, 580, 800, 48);
+  const SPOT = (() => { const c = canvas(W, H), g = c.getContext("2d"), a = g.createRadialGradient(960, 500, 60, 960, 560, 900); a.addColorStop(0, "#8A82B0"); a.addColorStop(1, "#3E3958"); g.fillStyle = a; g.fillRect(0, 0, W, H); scribble(g, R(0, 0, W, H), "#55507A", 76, 30, -0.45, 0.28); return c; })();
+  const tag = (txt, x, y, size, col, t) => { const w = layout(txt, size).w; seed(6); obj(ctx, R(x - w / 2 - 30, y - size * 0.92, w + 60, size * 1.2, 22), col, 8); write(txt, x, y, size, { col: "#FFF8EA", t }); };
+
+  // ------------------------------------------------------------ scenes
+  function stageTalk(t) { // both of them on stage, presenting
+    const pg = pageAt(t); ctx.drawImage(STAGE, 0, 0); board(t, pg);
+    const turn = (k) => t > C[k] && t < C[k] + 0.6; if (["p151", "p152", "photo", "p153", "p160", "p170"].some(turn) && !speaking(t, "c")) put("c", "read", Math.floor(t * 5), LX, FY, SZ); else stand("c", t, LX, FY, SZ);
+    stand("d", t, RX, FY, SZ);
+  }
+  const look = (t) => { put("c", "poke", 0, LX, FY, SZ); put("d", "poke", 0, RX, FY, SZ); };
+  const scenes = {
+    title(t) { ctx.drawImage(STAGE, 0, 0); curtain(0); write("Clau娘", 960, 470, 250, { col: CREAM, edge: "#5A2C14", t, shown: Math.ceil(prog(t, 0.15, 0.7) * 5) }); write("1.5.1 到 1.7.0", 960, 660, 150, { col: "#FFD9A0", edge: "#5A2C14", t, id: 3, shown: Math.ceil(prog(t, 0.6, 1.2) * 13) }); },
+    curtain(t, u) { stageTalk(t); curtain(prog(u, 0, 1.1)); },
+    p151: stageTalk, p152: stageTalk, photo: stageTalk, p153: stageTalk, p160: stageTalk,
+    memo(t, u) {
+      ctx.drawImage(WARM, 0, 0); at(ctx, 600, 520 + 900 * (1 - out(prog(u, 0, 0.35))), (g) => { g.drawImage(NOTE, -430, -425);
+        const L = [["记着的事", 110, 120, INK, 0.3], ["你喝冰的", 232, 104, INK, 0.55], ["周五要交东西", 362, 104, INK, 0.8], ["蛋糕是我的", 496, 116, "#C23A22", 1.1]]; L.forEach(([s, y, z, col, d], i) => write(s, -240, y - 425 + 20, z, { g, align: "left", col, t, id: i + 30, shown: Math.ceil(prog(u, d, d + 0.3) * s.length) }));
+        if (u > 1.5) { seed(2); for (const q of [0, 1]) line(g, S([[-240, 116 + q * 18], [20, 104 + q * 18], [300, 118 + q * 18]]).slice(0, Math.ceil(21 * prog(u, 1.5 + q * 0.15, 1.7 + q * 0.15))), 9, "#C23A22"); } }, -0.04);
+      stand("d", t, 1430, 1385, 1.15); },
+    through(t, u) { const g = prog(u, 0.25, 0.5); tap(t, u, g, 0); },
+    press(t, u) { tap(t, u + 9, 1, u); },
+    p170(t, u) { stageTalk(t); },
+    fall(t, u) {
+      ctx.drawImage(STAGE, 0, 0); board(t, "p170"); look(t); const T = C.crash - C.fall, k = u / T;
+      ctx.save(); ctx.globalAlpha = 0.15 + 0.35 * k; ctx.fillStyle = "#3A2016"; ctx.beginPath(); ctx.ellipse(960, 950, 90 + 190 * k, 14 + 22 * k, 0, 0, 7); ctx.fill(); ctx.restore();
+      const y = lerp(-120, 860, k * k); seed(Math.floor(t * 15)); for (let i = 0; i < 7; i++) { const x = 760 + i * 66, h = 130 + rnd() * 180; line(ctx, [[x, y - 760 - h], [x, y - 740]], 8, CREAM); } put("r", "fall", 0, 960, y, 0.66, { rot: Math.sin(t * 24) * 0.07 });
+    },
+    crash(t, u) {
+      ctx.drawImage(STAGE, 0, 0); broken(Math.min(1, u * 5) * (1 - 0.06 * Math.exp(-u * 6) * Math.cos(u * 30)));
+      const say12 = t > V.b12.t - 0.6 && t < V.b12.t + V.b12.d + 0.2; if (t < V.b12.t - 0.6) put("c", "poke", 0, LX, FY, SZ); else if (t < V.b12.t) put("c", "read", Math.floor(t * 6), LX, FY, SZ); else stand("c", t, LX, FY, SZ);
+      if (t < V.b13.t - 0.35) put("d", "poke", 0, RX, FY, SZ); else { put("d", speaking(t, "d") && Math.floor(t * 9) % 2 ? "talk" : "angry", 0, RX, FY - Math.abs(Math.sin(t * 9)) * 8, SZ); anger(RX + 170, 330, 44, t); }
+      if (u < 0.5) put("r", "land", 0, 960, FY, 0.66, { sy: 1 - 0.18 * Math.exp(-u * 12) }); else if (u < 0.72) put("r", "land", 1, 960, FY, 0.66); else if (t < V.b11.t - 0.1) { put("r", "dizzy", Math.floor(t * 6), 960, FY, 0.66); for (let i = 0; i < 4; i++) { const a = t * 4 + i * 1.57; star(960 + Math.cos(a) * 190, 290 + Math.sin(a) * 40, 0.55, a); } } else stand("r", t, 960, FY, 0.66);
+      for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, k = out(prog(u, 0, 0.7)), f = 1 - prog(u, 0.25, 0.95); if (f > 0) puff(960 + Math.cos(a) * 520 * k, 850 + Math.sin(a) * 150 * k - 50 * k, (0.5 + hash(i) * 0.5) * (0.6 + k * 0.6), i, a + u, f); }
+      if (u < 1) for (let i = 0; i < 9; i++) { const a = -2.9 + i * 0.33, v = 900 + hash(i) * 500, x = 960 + Math.cos(a) * v * u, y = 560 + Math.sin(a) * v * u + 1500 * u * u; at(ctx, x, y, (g) => { seed(i + 2); obj(g, [[-26, -14], [30, -20], [22, 18], [-18, 22]], i % 2 ? "#B9835A" : "#35564D", 6); }, u * 9 + i); }
+    },
+    fight(t, u) {
+      ctx.drawImage(STAGE, 0, 0); broken(1); const q = Math.floor(t * 12), k = back(prog(u, 0, 0.25)), jx = (hash(q) - 0.5) * 40, jy = (hash(q + 9) - 0.5) * 26, X = 960 + jx, Y = 620 + jy;
+      const F = [["c", "poke"], ["d", "angry"], ["r", "poke"], ["r", "dizzy"], ["c", "angry"], ["d", "poke"]]; for (let i = 0; i < 3; i++) { const f = F[(q * 2 + i * 3) % 6], a = hash(q + i * 5) * 6.283; put(f[0], f[1], q, X + Math.cos(a) * 380 * k, Y + Math.sin(a) * 210 * k + 330, 0.55, { rot: (hash(q * 3 + i) - 0.5) * 1.6 }); }
+      for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283 + q * 0.5; puff(X + Math.cos(a) * 330 * k, Y + Math.sin(a) * 170 * k, (1.05 + hash(i + q) * 0.4) * k, i + q, a); } for (let i = 0; i < 6; i++) { const a = i * 1.05 + q; puff(X + Math.cos(a) * 130 * k, Y + Math.sin(a) * 70 * k, (0.9 + hash(i + q * 2) * 0.3) * k, i + q, a); }
+      { const f = F[q % 6], a = hash(q + 40) * 6.283; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, Y + 60); ctx.clip(); put(f[0], f[1], q, X + Math.cos(a) * 180, Y + 330, 0.5 * k, { rot: (hash(q) - 0.5) * 0.7 }); ctx.restore(); for (let i = 0; i < 5; i++) puff(X + Math.cos(a) * 180 + (i - 2) * 90, Y + 90 + (i % 2) * 24, 0.62 * k, i, q + i); }
+      for (let i = 0; i < 5; i++) { const a = hash(i * 7 + q) * 6.283; star(X + Math.cos(a) * 560 * k, Y + Math.sin(a) * 350 * k, 0.7 + hash(i + q) * 0.6, a); }
+      const z = Math.floor(u / 0.28); write(["乒", "乓", "乒", "绑", "好"][Math.min(4, z)], [560, 1390, 470, 1420, 960][Math.min(4, z)], [380, 330, 800, 760, 420][Math.min(4, z)], 220, { col: ORANGE, edge: "#FFF8EA", rot: z % 2 ? 9 : -9, t, id: 70 + z });
+      const d = prog(u, 1.2, 1.45); if (d) { ctx.fillStyle = `rgba(20,16,26,${d})`; ctx.fillRect(0, 0, W, H); }
+    },
+    card(t, u) { ctx.drawImage(TITLE, 0, 0); const q = Math.floor(t * 12); ctx.fillStyle = `rgba(255,240,210,${0.02 + hash(q) * 0.04})`; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "rgba(255,240,210,.35)"; if (hash(q + 2) < 0.5) ctx.fillRect(hash(q + 3) * W, 0, 2, H); const d = Math.max(1 - prog(u, 0, 0.2), prog(u, 1.7, 1.9)); if (d) { ctx.fillStyle = `rgba(20,16,26,${d})`; ctx.fillRect(0, 0, W, H); } },
+    cell(t, u) { wide(t); if (u < 0.7) { const f = u < 0.12 || (u > 0.24 && u < 0.34) || (u > 0.5 && u < 0.56) ? 0.94 : 0; if (f) { ctx.fillStyle = `rgba(16,13,24,${f})`; ctx.fillRect(0, 0, W, H); } } },
+    up(t, u) { close(); const q = on(t, "c4", 0.25, 9); roll(t, 760, 1425 - (q ? 10 : 0), 1.25, { tilt: q ? -0.07 : 0, rot: Math.sin(t * 1.5) * 0.006 }); glow(820); if (q) { seed(3); for (let i = 0; i < 6; i++) { const v = (t - V.c4.t - i * 0.13); if (v > 0) at(ctx, 1000 + hash(i) * 500, -60 + v * (900 + hash(i + 3) * 500), (g) => obj(g, [[-20, -9], [24, -13], [18, 12], [-16, 14]], i % 2 ? "#B9835A" : "#CF9763", 5), v * 7 + i); } } },
+    cell2: (t) => wide(t, t < V.c5.t + V.c5.d + 0.2 ? { d: () => { stand("d", t, 1450, 950, 0.6, { rot: -0.03 }); } } : {}),
+    lean(t, u) { close(); const k = out(prog(u, 0, 0.5)), s = lerp(1.25, 1.62, k) + u * 0.015; speaking(t, "d") ? stand("d", t, 960, 70 + s * 1024, s, { rot: 0.02 }) : put("d", "angry", 0, 960, 70 + s * 1024, s, { rot: 0.02 }); glow(); anger(1500, 250, 90, t); },
+    which(t) { close(); const a = t < V.c8.t - 0.05 || t > V.c8.t + V.c8.d; roll(t, 760, 1420, 1.25, a && Math.floor(t * 1.2) % 2 ? {} : { tilt: 0.05 }); glow(820); },
+    plate(t, u) { fill(ctx, R(0, 0, 10, 10), "#9A6A48"); ctx.drawImage(TABLE, 0, 0); at(ctx, 1040, 640, (g) => g.drawImage(PLATEL, -560, -260), 0, 1.25 + u * 0.03); mulGlow(); if (t > V.c9.t + 0.2) { seed(5); line(ctx, E(672, 548, 236, 178, -100, -100 + 380 * prog(t, V.c9.t + 0.2, V.c9.t + 0.75), -0.08), 12, "#E4472B"); } },
+    tasty(t, u) { close(); roll(t, 960, 1510, 1.35, { tilt: Math.sin(t * 2.4) * 0.03 }); glow(); const s = 1.35, ox = 960 - 512 * s, oy = 1510 - 1248 * s; seed(4); for (const [x, y] of [[470, 548], [500, 560], [486, 536]]) fill(ctx, E(ox + x * s, oy + y * s, 9, 7), "#D98B4A"); if (t > V.c10.t) for (let i = 0; i < 4; i++) { const k = (t * 0.5 + i * 0.25) % 1; ctx.save(); ctx.globalAlpha = Math.sin(k * Math.PI); flowerAt([260, 440, 1480, 1680][i], 560 - k * 300, 0.8, t + i); ctx.restore(); } },
+    noted(t, u) { close(); speaking(t, "c") ? stand("c", t, 560, 1440, 1.28) : put("c", "read", Math.floor(t * 4), 560, 1440, 1.28); glow(700); at(ctx, 1400, 430 + 700 * (1 - out(prog(u, 0.05, 0.35))), (g) => { g.drawImage(REPORT, -380, -300); if (t > V.c11.t) { const k = 1 + 1.2 * (1 - prog(t, V.c11.t, V.c11.t + 0.12)); g.globalAlpha = prog(t, V.c11.t, V.c11.t + 0.1); at(g, 210, 130, (h) => h.drawImage(STAMP, -130, -130), -0.25, k); } }, 0.05); },
+    pay: (t) => wide(t, { d: () => { const k = on(t, "c12", 0.1, 0.15) ? 1 : 0; speaking(t, "d") ? stand("d", t, 1470 - k * 60, 950, 0.6, { rot: -0.05 * k }) : put("d", "angry", 0, 1470, 950, 0.6); if (t > V.c12.t) anger(1640, 380, 42, t); }, r: on(t, "c12", -0.1, 0.35) ? { face: ["poke", 0], sy: 0.97 } : { tilt: t > V.c13.t ? 0.06 : 0 } }),
+    odd(t, u) {
+      close(); const near = on(t, "c13a", 0.3, 0.3) ? 1 : 0, pt = t > V.c13c.t - 0.1 && t < V.c13c.t + V.c13c.d + 0.35; roll(t, 590, 1345, 1.15, { tilt: -0.03 + (t > V.c13d.t ? 0.05 : 0) });
+      const o = { rot: -0.035 * near }; speaking(t, "d") ? stand("d", t, 1350 - near * 24, 1340, 1.15, o) : put("d", t < V.c13a.t ? "think" : t > V.c13d.t ? "angry" : "think", 0, 1350 - near * 24, 1340, 1.15, o); glow();
+      if (pt) { const v = V.c13b, { pos, w } = layout(v.text, v.size), x = v.x - w / 2 + pos[4] + v.size * 0.82; under = () => { seed(6); line(ctx, E(x, v.y - 44, 152, 84, -100, -100 + 390 * prog(t, V.c13c.t - 0.05, V.c13c.t + 0.3), -0.05), 12, "#E4472B"); }; }
+    },
+    pile(t, u) { ctx.drawImage(FLOOR, 0, 0); put("d", "idle", 0, 1470, 430, 1.9); roll(t, 470, 440, 1.9); BR.forEach((id, i) => { const f = loose(id) + 0.34; if (t >= f) { const b = t - f < 0.25 ? Math.sin((t - f) / 0.25 * Math.PI) * 26 : 0; bracket(PILE[i][0], PILE[i][1] - b, 250, PILE[i][2]); } }); glow(); },
+    hire(t, u) { close(); stand("c", t, 600, 1425, 1.28); glow(700); },
+    food(t, u) { close(); roll(t, 760, 1425 - Math.abs(Math.sin(t * 8)) * 12, 1.25, { face: speaking(t, "r") && Math.floor(t * 9) % 2 ? ["talk", 1] : ["poke", 0] }); glow(820); for (const [x, y, z] of [[420, 300, 0.7], [1130, 210, 0.9], [1210, 380, 0.6]]) star(x, y, z * (1 + 0.2 * Math.sin(t * 9 + x)), t + x); },
+    cell3(t, u) { const end = V.c17.t + V.c17.d + 0.4; wide(t, { r: t > V.c17.t ? { rot: Math.sin(t * 16) * 0.02 * (t < end ? 1 : 0) } : {} }); const k = prog(t, C.stage2 - 0.3, C.stage2); if (k) { ctx.fillStyle = `rgba(20,16,26,${k})`; ctx.fillRect(0, 0, W, H); } },
+    stage2(t, u) { ctx.drawImage(STAGE, 0, 0); mended(t); stand("c", t, LX, FY, SZ); stand("d", t, RX, FY, SZ); curtain(prog(u, 0, 0.7)); },
+    old(t, u) { ctx.drawImage(SPOT, 0, 0); stand("od", t, 960, 900, 0.82, { sy: back(prog(u, 0, 0.25)) }); tag("旧版", 1390, 330, 120, "#8C7FB0", t); },
+    zoom(t, u) { zoomed(t, u, 0); }, new(t, u) { zoomed(t, 9, out(prog(u, 0.05, 0.5))); },
+    moves(t, u) {
+      const L = [["c", "walk", 9, "走路"], ["d", "tea", 3, "喝茶"], ["c", "happy", 7, "开心"], ["d", "walk", 9, "走路"]], i = Math.min(3, Math.floor(u / (B * 2.5))), v = u - i * B * 2.5, [w, a, fps, name] = L[i]; ctx.drawImage(i % 2 ? GREEN : WARM, 0, 0);
+      const k = out(prog(v, 0, 0.18)), o = { flip: false }; put("o" + w, a, Math.floor(u * fps), 560 - (1 - k) * 200, 890, 0.76, o); put(w, a, Math.floor(u * fps), 1360 + (1 - k) * 200, 890, 0.76, o); seed(3); line(ctx, [[960, 250], [956, 900]], 8, "#9A5A3A"); tag("旧版", 560, 1020, 92, "#8C7FB0", t); tag("新版", 1360, 1020, 92, "#D9653B", t); write(name, 960, 160, 150, { col: INK, t, edge: "#FFF8EA" });
+    },
+    switch(t) { look1(t, 0); }, flip(t, u) { look1(t, u < 0.95 ? prog(u, 0, 0.12) : 1 - prog(u, 0.95, 1.07), u); },
+    hers(t) { mash(t, 0); }, mash(t, u) { mash(t, u + 0.001); },
+    hop(t, u) {
+      ctx.drawImage(WARM, 0, 0); const X = [320, 890, 1460], names = ["Claude", "Claudette", "Claurie"];
+      X.forEach((x, k) => { ctx.drawImage(CARD3, x - 262, 110); write(names[k], x, 730, 104, { col: INK, t: 0, id: 50 + k }); if (k < 2) toggle(x, 808, 0, 0.9); else { ctx.save(); ctx.setLineDash([18, 16]); ctx.strokeStyle = "#CDB99C"; ctx.lineWidth = 6; ctx.strokeRect(x - 84, 764, 168, 86); ctx.restore(); } });
+      stand("c", t, X[0], 640, 0.46); stand("d", t, X[1], 640, 0.46); const k = prog(u, 0.05, 1.25), h = k < 1 ? hopAt(k * 3) : { dy: 0, sx: 1, sy: 1 }; roll(t, lerp(2150, X[2], k), 640 + h.dy, 0.46, h);
+    },
+    art(t, u) { ctx.drawImage(GREEN, 0, 0); at(ctx, 860, 480 + 20 * Math.sin(t * 1.2) * 0, (g) => g.drawImage(EASEL, -280, -400), -0.02); const k = prog(u, 0, 0.7), h = k < 1 ? hopAt(k * 2) : { dy: 0, sx: 1, sy: 1 }; roll(t, lerp(1900, 1420, k), 900 + h.dy, 0.68, { ...h, tilt: -0.04 }); },
+    load(t, u) {
+      ctx.drawImage(WARM, 0, 0); const p = Math.min(0.99, out(prog(u, 0.2, 2.6)) * 0.99), x0 = 300, w = 1320; seed(3); obj(ctx, R(x0, 700, w, 110, 50), "#FFF8EA", 9); fill(ctx, R(x0 + 14, 714, Math.max(60, (w - 28) * p), 82, 40), "#E98A4A"); line(ctx, R(x0, 700, w, 110, 50), 9, INK, true);
+      write("Claurie的声音", 960, 250, 150, { col: INK, t: 0, id: 9 }); write(`${Math.round(157 * p)} / 157 MB`, 960, 900, 92, { col: INK, t: 0, track: 1 }); const h = p < 0.97 ? hopAt(u * 2.4) : { dy: 0, sx: 1, sy: 1 }; roll(t, x0 + 30 + (w - 60) * p, 706 + h.dy * 0.6, 0.5, h);
+    },
+    end(t, u) {
+      ctx.drawImage(STAGE, 0, 0); mended(t, FIXED); stand("c", t, LX, FY, SZ); const sl = t > V.e4.t + V.e4.d; t > V.e1.t + V.e1.d && t < V.e2.t ? put("d", "think", 0, RX, FY, SZ) : stand("d", t, RX, FY, SZ);
+      const k = prog(u, 0, 0.9), h = k < 1 ? hopAt(k * 2) : { dy: 0, sx: 1, sy: 1 }; roll(t, lerp(1020, 960, k), 985 + h.dy * 0.6, 0.44, { ...h, ...(sl ? { face: ["blink", 1], tilt: 0.1, sy: 1 + 0.015 * Math.sin(t * 3) } : {}) });
+      if (sl) for (let i = 0; i < 3; i++) { const q = (t - V.e4.t - V.e4.d) * 0.8 - i * 0.3; if (q > 0) write("z", 1100 + i * 50 + q * 20, 590 - i * 60 - q * 30, 90 + i * 26, { col: CREAM, edge: "#2F2A33", t, rot: 8 }); }
+      const d = prog(t, C.black - 0.4, C.black); if (d) { ctx.fillStyle = `rgba(20,16,26,${d})`; ctx.fillRect(0, 0, W, H); }
+    },
+    black(t, u) { fin(t, u); }, close(t, u) { fin(t, u + C.close - C.black, u); },
+  };
+  let now = "title", under = null;
+  const ORDER = [["title", 0]].concat(Object.entries(C)), sceneAt = (t) => { let n = "title"; for (const [k, a] of ORDER) if (t >= a - 1e-4) n = k; return n; };
+  const TABLE = layer((g) => { fill(g, R(0, 0, W, H), "#8A5E42"); scribble(g, R(0, 0, W, H), "#9B6D4E", 54, 18, 0.03, 0.5); for (const y of [210, 520, 840]) line(g, [[0, y], [W, y - 8]], 6, "#65422C"); }, W, H, 51);
+  const PLATEL = layer((g) => at(g, 560, 260, (h) => PLATE(h, true), 0, 1), 900, 420, 52);
+  const mulGlow = () => glow();
+  const REPORT = layer((g) => { obj(g, R(20, 20, 720, 560, 8), "#FFF8EA", 9); write("口供", 190, 140, 116, { g, col: INK }); line(g, [[70, 180], [690, 176]], 5, "#E3C9A2"); write("那个挺好吃的（", 370, 320, 108, { g, col: INK, rot: -1 }); for (const y of [360, 450, 530]) line(g, [[70, y], [690, y - 4]], 4, "#E3C9A2"); }, 760, 600, 53);
+  const STAMP = layer((g) => { line(g, E(130, 130, 112), 13, "#D63A22", true); line(g, E(130, 130, 92), 5, "#D63A22", true); write("是她", 130, 166, 108, { g, col: "#D63A22" }); }, 260, 260, 54);
+  const FLOOR = layer((g) => { fill(g, R(0, 0, W, H), "#8A7F92"); scribble(g, R(0, 0, W, H), "#9A8FA2", 60, 20, 0.05, 0.5); for (const y of [330, 560, 820]) line(g, [[0, y], [W, y - 6]], 6, "#665C72"); for (const [x, a, b] of [[420, 330, 560], [1260, 330, 560], [820, 560, 820], [1660, 560, 820], [300, 820, 1080], [1120, 820, 1080]]) line(g, [[x, a], [x - 10, b]], 6, "#665C72"); }, W, H, 55);
+  const FLOW = layer((g) => flower(g, 64, 64, 50, "#EE7A30", 5), 128, 128, 56), flowerAt = (x, y, s, r) => at(ctx, x, y, (g) => g.drawImage(FLOW, -64, -64), Math.sin(r) * 0.4, s);
+  // 1.6.1: a finger goes through her and presses what is behind
+  function tap(t, u, thin, p) {
+    ctx.drawImage(PHONE, 0, 0); const hit = p > 0.62, dn = hit && p < 0.86 ? 1 : 0; at(ctx, 640, 520, (g) => g.drawImage(BUTTON, -270, -125), 0, 1.2 - dn * 0.06);
+    const w = thin < 0.5 ? null : 1; if (w) stand("d", t, 1070, 985, 0.84, { alpha: lerp(1, 0.52, thin) }); else put("d", "poke", 0, 1070, 985, 0.84, { alpha: lerp(1, 0.52, thin) });
+    const far = [1400, 400], near = [860, 530], k = p ? 0 : out(prog(u, 0.45, 0.75)), q = p ? (p < 0.62 ? 1 - 0.35 * Math.sin(prog(p, 0, 0.62) * Math.PI) : 1) : k; hand(lerp(far[0], near[0], q), lerp(far[1], near[1], q), 1.25, 0.16);
+    if (hit) { rays(850, 530, 50, 96, 8, t, "#FFF8EA", 9); for (let i = 0; i < 12; i++) { const v = p - 0.66 - hash(i) * 0.15; if (v > 0) { const a = -2.7 + hash(i + 4) * 2.2, x = 640 + Math.cos(a) * 760 * v, y = 440 + Math.sin(a) * 1050 * v + 1100 * v * v; at(ctx, x, y, (g) => { seed(i); obj(g, E(0, 0, 32 * Math.abs(Math.cos(v * 9 + i)) + 6, 32), "#F6C84E", 6); }); } } }
+  }
+  // the old drawing and the new one at the same magnification, on the same strand of hair
+  function zoomed(t, u, k) {
+    const SPOT = DARKBG; ctx.drawImage(SPOT, 0, 0); const z = lerp(0.82, 3.3, out(prog(u, 0, 0.5))), fx = 400, fy = 360, cx = lerp(960 + (fx - 512) * 0.82, 860, out(prog(u, 0, 0.5))), cy = lerp(900 + (fy - 1248) * 0.82, 500, out(prog(u, 0, 0.5))), x = cx - (fx - 512) * z, y = cy - (fy - 1248) * z;
+    const X = W * k; if (k < 1) put("od", "idle", 0, x, y, z); if (k > 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, X, H); ctx.clip(); ctx.drawImage(SPOT, 0, 0); put("d", "idle", 0, x, y, z); ctx.restore(); if (k < 1) { seed(2); line(ctx, [[X, 0], [X - 6, H]], 16, CREAM); } }
+    if (!k && t > V.d3.t) { seed(5); line(ctx, S([[470, 206], [392, 244], [326, 312], [284, 396], [262, 470]]).slice(0, Math.ceil(41 * prog(t, V.d3.t, V.d3.t + 0.6))).map(([a, b]) => [x + (a - 512) * z, y + (b - 1248) * z]), 12, "#F6C84E"); }
+    tag(k > 0.5 ? "新版" : "旧版", 250, 210, 120, k > 0.5 ? "#D9653B" : "#8C7FB0", t);
+  }
+  function look1(t, k, u) { // Claudette's card with the switch
+    ctx.drawImage(GREEN, 0, 0); ctx.drawImage(CARD1, 370, 90); const old = k > 0.5, sq = u !== undefined ? 1 + 0.05 * Math.exp(-((u % 0.95) * 9)) * Math.cos((u % 0.95) * 30) : 1; stand(old ? "od" : "d", t, 690, 840, 0.62, { sy: sq, sx: 2 - sq });
+    write("Claudette", 1230, 330, 150, { col: INK, t: 0 }); write("用旧版画风", 1230, 500, 110, { col: "#8A5A3E", t: 0, id: 4 }); toggle(1230, 650, k, 1.5);
+    const dn = u === undefined ? prog(t, C.flip - 0.45, C.flip) : 1, lift = u !== undefined ? Math.sin(prog(u, 0.15, 0.95) * Math.PI) * 60 : 0; if (t > V.d5.t) hand(1270 + (1 - dn) * 420 + lift, 670 + (1 - dn) * 240 + lift * 0.6, 1.1, 0.4);
+  }
+  function mash(t, m) { // and Claude's, which is not hers to press
+    ctx.drawImage(WARM, 0, 0); ctx.drawImage(CARD1, 560, 90); const n = Math.floor(m * 5.2), k = m ? (n % 2 === 0 ? 1 : 0) : 0, f = m ? (m * 5.2) % 1 : 1, last = t > V.d6.t + V.d6.d * 0.9, kk = last ? 0 : k;
+    write("Claude", 920, 330, 150, { col: INK, t: 0, id: 6 }); write("用旧版画风", 920, 490, 100, { col: "#8A5A3E", t: 0, id: 4 }); toggle(880, 640, kk, 1.4); const w = kk ? "oc" : "c", mad = m > 0.6; put(w, mad ? "angry" : m ? "poke" : "idle", 0, 1400 + (m && !last ? (f < 0.5 ? 5 : -5) : 0), 840, 0.62); if (mad) anger(1590, 250, 46, t);
+    put("d", last ? "happy" : "wave", last ? Math.floor(t * 7) : m ? 1 + (n % 2) : 0, 330 + (m && !last ? 60 : 0), 930 - (m && !last ? Math.sin(f * Math.PI) * 34 : 0), 0.66); if (m && !last && f < 0.4) rays(880, 640, 130, 176, 9, t, "#E4472B", 8);
+  }
+  function fin(t, u, v) { // her bracket finally gets its other half
+    ctx.fillStyle = "#1E1A26"; ctx.fillRect(0, 0, W, H); const s = 190, txt = "（Clau娘 1.7.0", w = layout(txt, s).w, x0 = 960 - w / 2 - 30; write(txt, x0, 540, s, { align: "left", col: "#F6EBD3", t, id: 60, shown: Math.ceil(prog(u, 0.2, 0.9) * 14) });
+    if (v !== undefined) { const k = prog(v, 0, 0.28), b = k < 1 ? 0 : Math.abs(Math.sin((v - 0.28) * 16)) * 46 * Math.exp(-(v - 0.28) * 7), c = layout("）", s).w; at(ctx, x0 + w + 60, 480 - (1 - k * k) * 700 - b, (g) => { g.font = `${s * 1.1}px "F"`; g.fillStyle = ORANGE; g.fillText("）", -c * 0.35, s * 0.34); }, k < 1 ? 0.6 * (1 - k) : Math.sin((v - 0.28) * 12) * 0.16 * Math.exp(-(v - 0.28) * 4)); }
+    const a = prog(u, 1.1, 1.6); if (a) { ctx.save(); ctx.globalAlpha = a; write("GitHub Releases 下载", 960, 760, 84, { col: "#F2A65A", t: 0, id: 61 }); write("三个人的声音都是 AI 合成的", 960, 880, 62, { col: "#9C93A8", t: 0, id: 62 }); ctx.restore(); }
+  }
+
+  function render(t) {
+    now = sceneAt(t); under = null; const u = t - (C[now] || 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; seed(Math.floor(t * 6) + 1);
+    if (!["title", "black", "close", "card"].includes(now)) {
+      const z = 1.012; let sx = Math.sin(t * 0.9) * 4, sy = Math.cos(t * 1.1) * 3; if (now === "crash") { const a = 34 * Math.exp(-u * 5); sx += Math.sin(t * 90) * a; sy += Math.cos(t * 77) * a; }
+      ctx.translate(960 + sx, 540 + sy); ctx.rotate(Math.sin(t * 0.7) * 0.0012); ctx.scale(z, z); ctx.translate(-960, -540);
+    }
+    scenes[now](t, u); say(t); if (under) under();
+  }
+  window.__promo = { duration: TL.duration, render, cuts: C };
+  window.__ready = true;
+  if (!exportMode) { const a = new Audio("audio/mix.m4a"); cv.onclick = () => (a.paused ? a.play() : a.pause()); const loop = () => { render(Math.min(a.currentTime, TL.duration - 0.01)); requestAnimationFrame(loop); }; loop(); }
+})();
+</script>
+</body>
+</html>
