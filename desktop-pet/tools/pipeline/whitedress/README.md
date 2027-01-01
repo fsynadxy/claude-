@@ -8,3 +8,12 @@
 4. `jobs2.py`：所有动作的提示词（没有书：看书换成提着裙摆轻轻摇摆 `twirl4`，坐着看书换成看一朵小花）。`run.py` 里把 `import jobs` 换成 `import jobs2 as jobs` 来生成。
 5. `idle2.py`：眨眼只取两只眼睛的椭圆区域（刘海压着眼睛，用矩形会把头发切出接缝），说话只取嘴巴。
 6. `frames2.py` + `scales.json`：抠图、排版到 640×800 画布；坐、睡、挂、爬的缩放按头的大小和待机对齐手动定的。
+
+## 第二版（精进）
+
+按作者给的新底图，用 Codex 重画的一整套，流程和 Claurie 一样（见 `../claurie/README.md`）：
+
+- `jobs4.py`：新的角色描述，动作沿用 `jobs2.py`；无聊、爬墙、走路重写过。用 `JOBS=…/whitedress/jobs4.py python3 ../claurie/gen.py <工作目录> 动作名…` 来画。
+- `scales4.json`：放到工作目录里改名叫 `scales.json`，再依次运行 Claurie 的 `base3.py`、`idle3.py`、`frames3.py`、`pack.py Claudette`。
+- `talk_half` 没有单独画：新底图的脸和 Claurie 完全重合，嘴直接取自她那张。
+- 原图、导入包和动图预览在 `desktop-pet/generated/whitedress-v2/`。
