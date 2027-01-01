@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>短片（）</title>
+<style>
+@font-face { font-family: "F"; src: url("assets/zhimangxing.woff2") format("woff2"); }
+html, body { margin: 0; background: #111; color: #ddd; font: 14px sans-serif; }
+canvas { display: block; width: 100vw; height: 56.25vw; cursor: pointer; }
+body.export canvas { width: 1920px; height: 1080px; }
+body.export p { display: none; }
+p { margin: 8px 12px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080" aria-label="claurie 的短片"></canvas>
+<p>点一下画面播放或暂停</p>
+<script src="crayon.js"></script>
+<script>
+(async function () {
+  "use strict";
+  const { R, E, S, fill, line, obj, scribble, layer, flower, grain, canvas, seed, rnd, INK } = K;
+  const W = 1920, H = 1080, cv = document.getElementById("c"), ctx = cv.getContext("2d");
+  const exportMode = location.search.includes("export");
+  if (exportMode) document.body.classList.add("export");
+  const TL = await (await fetch("timeline.json")).json(), V = TL.lines, C = TL.cuts;
+
+  // ------------------------------------------------------------ her frames
+  const N = { idle: 1, blink: 2, talk: 2, sleep: 2, sit: 2, poke: 1, walk: 8, read: 4, tea: 4, think: 1, angry: 1, happy: 4, yawn: 4, bored: 1, shy: 1, hair: 1, dizzy: 4 };
+  const img = {};
+  await Promise.all(Object.entries(N).flatMap(([a, n]) => Array.from({ length: n }, (_, i) => new Promise((ok, no) => {
+    const im = new Image(); im.onload = ok; im.onerror = () => no(new Error(a + i)); im.src = `assets/${a}_${String(i + 1).padStart(2, "0")}.webp`; img[a + i] = im;
+  }))));
+  await document.fonts.load('80px "F"', "短片（）"); await document.fonts.ready;
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), prog = (t, a, b) => clamp((t - a) / (b - a), 0, 1), lerp = (a, b, k) => a + (b - a) * k;
+  const out = (k) => 1 - Math.pow(1 - k, 3), hash = (n) => { const x = Math.sin(n * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
+  const step = (t, fps) => Math.floor(t * fps + 1e-6) / fps;
+  const speaking = (t) => Object.values(V).some((v) => t >= v.t && t < v.t + v.d);
+  const buf = canvas(1024, 1280), bg = buf.getContext("2d");
+
+  // one frame of her; feet at (x, y)
+  function her(a, i, x, y, s, o = {}) {
+    let im = img[a + (((i % N[a]) + N[a]) % N[a])];
+    if (o.tint) { bg.globalCompositeOperation = "source-over"; bg.clearRect(0, 0, 1024, 1280); bg.drawImage(im, 0, 0); o.tint(bg, im); bg.globalAlpha = 1; bg.globalCompositeOperation = "destination-in"; bg.drawImage(im, 0, 0); im = buf; }
+    ctx.save(); ctx.translate(x, y); if (o.rot) ctx.rotate(o.rot); ctx.scale((o.flip ? -1 : 1) * s * (o.sx || 1), s * (o.sy || 1)); ctx.drawImage(im, -512, -1248); ctx.restore();
+  }
+  // standing and looking at the camera: blinks, and moves her mouth while she talks
+  function stand(t, x, y, s, o = {}) {
+    if (speaking(t)) { const m = Math.floor(t * 10) % 5; return her(m === 1 || m === 3 ? "talk" : m === 4 ? "idle" : "talk", m === 1 ? 0 : 1, x, y, s, o); }
+    const b = (t * 1000 + 900) % 2900; if (b < 60 || (b > 150 && b < 210)) return her("blink", 0, x, y, s, o); if (b < 150) return her("blink", 1, x, y, s, o);
+    her("idle", 0, x, y, s, { ...o, sy: 1 + 0.006 * Math.sin(t * 2.1) });
+  }
+
+  // ------------------------------------------------------------ handwriting
+  function write(txt, x, y, size, o = {}) {
+    const n = [...txt].length, shown = o.shown === undefined ? n : o.shown, g = o.g || ctx, k = Math.floor((o.t || 0) * 5);
+    g.save(); g.translate(x, y); g.rotate((o.rot || 0) * Math.PI / 180); g.font = `${size}px "F"`; g.textBaseline = "alphabetic"; g.lineJoin = "round";
+    const pos = []; let px = 0; [...txt].forEach((ch, i) => { pos.push(px); px += g.measureText(ch).width * (o.track || 0.88); });
+    const x0 = o.align === "left" ? 0 : -px / 2;
+    for (const pass of o.edge ? [0, 1] : [1]) [...txt].forEach((ch, i) => {
+      if (i >= shown) return;
+      const z = (o.id || 1) * 31 + i; g.save(); g.translate(x0 + pos[i], (hash(z) - 0.5) * size * 0.13 + (hash(z + k * 7) - 0.5) * 2.4); g.rotate((hash(z + 5) - 0.5) * 0.12 + (hash(z + k * 3) - 0.5) * 0.014);
+      const sc = 0.95 + hash(z + 9) * 0.13; g.scale(sc, sc);
+      if (pass === 0) { g.strokeStyle = o.edge; g.lineWidth = size * 0.17; g.strokeText(ch, 0, 0); } else { g.fillStyle = o.col || INK; g.fillText(ch, 0, 0); }
+      g.restore();
+    });
+    g.restore();
+  }
+  function say(t) {
+    Object.entries(V).forEach(([id, v], i) => {
+      if (t < v.t - 0.04 || t >= v.end) return;
+      const n = [...v.text].length, shown = Math.ceil(clamp((t - v.t + 0.06) / (v.d * 0.86), 0, 1) * n);
+      write(v.text, v.x, v.y, v.size, { rot: v.rot, col: v.col, edge: v.edge, t, shown, id: i + 2 });
+    });
+  }
+
+  // ------------------------------------------------------------ her room (by day and at night)
+  const sky = (night) => layer((g) => {
+    fill(g, R(0, 0, 700, 560), night ? "#232B4D" : "#BFE3E4");
+    if (night) { scribble(g, R(0, 0, 700, 560), "#31396A", 26, 12, -0.5, 0.5); obj(g, E(470, 130, 52), "#F8E3A8", 5, "#8A7A55"); seed(5); for (let i = 0; i < 16; i++) { g.fillStyle = "#F6E7C0"; g.fillRect(rnd() * 680, rnd() * 260, 4, 4); }
+      for (const [x, y, w, h] of [[20, 330, 120, 240], [150, 260, 110, 300], [300, 360, 150, 200], [470, 300, 120, 260], [600, 380, 100, 180]]) { obj(g, R(x, y, w, h), "#1A2040", 5, "#0F1430"); for (let a = 0; a < 3; a++) for (let b = 0; b < 4; b++) if (rnd() < 0.3) fill(g, R(x + 14 + a * 32, y + 22 + b * 44, 18, 22), "#E9B45E"); } }
+    else { for (const [x, y, k] of [[130, 150, 1], [460, 90, 0.8]]) { const P = S([[x - 90 * k, y + 30], [x - 70 * k, y - 10], [x - 20 * k, y - 40], [x + 35 * k, y - 24], [x + 80 * k, y - 6], [x + 92 * k, y + 30]], true); obj(g, P, "#FFFDF6", 5, "#9DB9B8"); }
+      obj(g, S([[330, 600], [320, 430], [380, 340], [470, 300], [570, 330], [640, 400], [720, 420], [720, 600]], true), "#9DBE7A", 6, "#5E7B45"); scribble(g, S([[345, 600], [335, 440], [390, 355], [470, 318], [565, 345], [632, 412], [700, 430], [700, 600]], true), "#7FA35E", 24, 7, 0.7, 0.55); }
+  }, 700, 560, 3);
+  const SKY = { day: sky(false), night: sky(true) };
+  const ROOM = layer((g) => {
+    fill(g, R(0, 0, W, 890), "#F4E0C6"); scribble(g, R(0, 0, W, 890), "#EDD0AC", 58, 20, -0.45, 0.35);
+    fill(g, R(0, 872, W, 210), "#D6A274"); for (const y of [935, 1012]) line(g, [[0, y], [W, y - 4]], 4, "#B47F52"); for (const [x, a, b] of [[190, 874, 935], [640, 935, 1012], [980, 874, 935], [1380, 935, 1012], [1690, 874, 935], [310, 1012, 1080], [1180, 1012, 1080]]) line(g, [[x, a], [x - 6, b]], 4, "#B47F52");
+    line(g, [[0, 872], [W, 868]], 8);
+    // window
+    obj(g, R(140, 96, 640, 500, 16), "#FFF5E6", 8); g.save(); g.globalCompositeOperation = "destination-out"; for (const P of [R(178, 132, 268, 424), R(474, 132, 268, 424)]) { K.path(g, P); g.fill(); } g.restore(); for (const P of [R(178, 132, 268, 424), R(474, 132, 268, 424)]) line(g, P, 6, INK, true);
+    obj(g, R(108, 590, 704, 36, 8), "#FFF5E6", 7);
+    for (const k of [1, -1]) { const m = (x) => (k > 0 ? x : 920 - x), P = S([[70, 62], [200, 60], [232, 200], [196, 380], [214, 560], [196, 664], [118, 672], [62, 660], [76, 400]].map(([x, y]) => [m(x), y]), true); obj(g, P, "#F0A25F", 8); for (const x of [112, 156]) line(g, S([[m(x), 90], [m(x + 10), 300], [m(x - 6), 500], [m(x), 640]]), 4, "#C97439"); }
+    line(g, [[30, 58], [890, 54]], 12, "#8A5A3E");
+    // shelf
+    for (const [x, w, h, c, a] of [[1462, 34, 128, "#D9653B", 0], [1498, 26, 110, "#FFF1DA", 0], [1526, 38, 134, "#6F8F8A", 0], [1568, 28, 118, "#F0B45F", 0.1], [1612, 30, 122, "#3F3638", 0.24]]) { g.save(); g.translate(x, 322); g.rotate(a); obj(g, R(0, -h, w, h), c, 5); g.restore(); }
+    obj(g, S([[1716, 322], [1706, 262], [1786, 262], [1776, 322]], false).concat([[1716, 322]]), "#D9653B", 6); obj(g, S([[1726, 262], [1716, 196], [1746, 160], [1776, 196], [1766, 262]], true), "#8DB071", 6, "#4E6B3A"); for (const [x, y] of [[1738, 190], [1752, 214], [1736, 236], [1758, 244]]) line(g, [[x, y], [x + 4, y + 7]], 3, "#4E6B3A");
+    obj(g, R(1420, 320, 430, 26, 6), "#B9835A", 7);
+    // photo taped to the wall, drawers, things lying about
+    g.save(); g.translate(1640, 480); g.rotate(-0.07); obj(g, R(-92, -74, 184, 148), "#FFF8EC", 6); fill(g, R(-76, -58, 152, 100), "#CFE3DC"); flower(g, 0, -8, 44, "#EE7A30", 4); g.restore(); fill(g, R(1606, 396, 70, 24), "#F2D479");
+    obj(g, R(1452, 640, 390, 240, 10), "#C08A5E", 8); for (const y of [664, 768]) { obj(g, R(1476, y, 342, 88, 8), "#CF9A6C", 6); obj(g, E(1647, y + 44, 12), "#743A2A", 4); } scribble(g, R(1480, 772, 334, 80), "#B97F51", 16, 4, 0.05, 0.4);
+    line(g, S([[1750, 752], [1772, 720], [1800, 742], [1822, 716]]), 9, "#FFF1DA"); // a sleeve hanging out of a drawer
+    obj(g, S([[1500, 640], [1494, 560], [1560, 552], [1566, 640]], true), "#FFF1DA", 6); flower(g, 1529, 600, 20, "#EE7A30", 3);
+    obj(g, S([[1690, 636], [1700, 590], [1770, 582], [1790, 636]], true), "#E6C14F", 6); write("薯片", 1738, 622, 40, { g, rot: -6, col: "#743A2A" });
+    // bed
+    obj(g, S([[-40, 720], [40, 690], [420, 694], [560, 716], [590, 800], [584, 912], [-40, 920]], true), "#FFF3E0", 8); obj(g, S([[30, 704], [60, 640], [210, 632], [248, 690], [200, 722], [70, 726]], true), "#FFFDF6", 7);
+    { const P = S([[226, 700], [420, 684], [568, 712], [606, 800], [596, 930], [420, 948], [250, 930], [214, 820]], true); obj(g, P, "#E98A4A", 8); scribble(g, P, "#F7C08A", 54, 14, 1.3, 0.75); line(g, S([[300, 720], [330, 800], [304, 900]]), 5, "#B95E28"); line(g, S([[460, 712], [500, 800], [478, 920]]), 5, "#B95E28"); line(g, P, 8, INK, true); }
+    // rug and cushion
+    obj(g, E(1130, 982, 560, 84), "#E4905A", 8); line(g, E(1130, 982, 500, 66), 5, "#FFE6C4", true); line(g, E(1130, 982, 470, 58), 3, "#FFE6C4", true);
+    line(g, S([[640, 1010], [700, 1046], [780, 1020], [820, 1050], [900, 1036]]), 5, "#3F3638"); obj(g, R(610, 992, 46, 26, 6), "#3F3638", 4);
+    { const P = S([[1596, 1010], [1640, 984], [1676, 1000], [1712, 1038], [1690, 1056], [1650, 1034], [1612, 1040]], true); obj(g, P, "#3F3638", 6); line(g, [[1612, 1004], [1628, 1032]], 6, "#EE7A30"); }
+  }, W, H, 11);
+  const CUSHION = layer((g) => { const P = S([[20, 120], [70, 46], [220, 20], [420, 20], [570, 46], [620, 120], [560, 190], [320, 206], [80, 190]], true); obj(g, P, "#7D9F97", 8); scribble(g, P, "#98B8AF", 24, 6, -0.5, 0.5); line(g, P, 8, INK, true); }, 640, 230, 4);
+  function room(t, night) {
+    ctx.drawImage(night ? SKY.night : SKY.day, 110, 70); ctx.drawImage(ROOM, 0, 0);
+  }
+  const DARK = (() => { const c = canvas(W, H), g = c.getContext("2d"); g.fillStyle = "#4A4A86"; g.fillRect(0, 0, W, H); g.globalCompositeOperation = "lighter"; const a = g.createRadialGradient(1120, 1180, 60, 1120, 1000, 1000); a.addColorStop(0, "#9C8878"); a.addColorStop(0.5, "#463C40"); a.addColorStop(1, "#000000"); g.fillStyle = a; g.fillRect(0, 0, W, H); return c; })();
+  // light falling on her from one side: only ever darkens, so her outlines stay crisp
+  const shade = (x0, y0, x1, y1, lit, dim) => (g) => { const a = g.createLinearGradient(x0, y0, x1, y1); a.addColorStop(0, lit); a.addColorStop(1, dim); g.globalCompositeOperation = "multiply"; g.fillStyle = a; g.fillRect(0, 0, 1024, 1280); };
+  const moonTint = shade(0, 1240, 0, 260, "#E8C6AC", "#A9A2D6");
+
+  // ------------------------------------------------------------ the street
+  const SW = 3300;
+  const STREET = layer((g) => {
+    const shop = (x, w, h, col, o = {}) => {
+      const y = 800 - h; obj(g, R(x, y, w, h), col, 8); if (o.scr) scribble(g, R(x + 6, y + 6, w - 12, h - 12), o.scr, 40, 10, -0.5, 0.35);
+      for (const [a, b] of o.win || []) { obj(g, R(x + a, y + b, 74, 84, 4), rnd() < 0.3 ? "#FBE3A6" : "#BBD7D6", 6); line(g, [[x + a + 37, y + b], [x + a + 37, y + b + 84]], 4); }
+      if (o.awn) { const n = Math.round((w - 20) / 46), d = (w - 20) / n; for (let i = 0; i < n; i++) obj(g, S([[x + 10 + i * d, 560], [x + 10 + (i + 1) * d, 560], [x + 14 + (i + 1) * d, 622], [x + 10 + (i + 0.5) * d, 640], [x + 6 + i * d, 622]], false), i % 2 ? "#FFF4E2" : o.awn, 5); }
+      if (o.door) { obj(g, R(x + o.door, 660, 92, 140, 4), "#8A5A3E", 6); obj(g, R(x + o.door + 16, 676, 60, 56), "#BBD7D6", 4); }
+      if (o.glass) { obj(g, R(x + o.glass[0], 660, o.glass[1], 104, 4), "#CDE3E0", 6); scribble(g, R(x + o.glass[0], 660, o.glass[1], 104), "#FFFFFF", 50, 10, -0.9, 0.5); }
+      if (o.sign) { obj(g, R(x + 30, 488, w - 60, 66, 6), o.sc || "#FFF4E2", 6); write(o.sign, x + w / 2, 540, 62, { g, rot: o.sr || 0, col: o.st || "#743A2A", id: x }); }
+    };
+    shop(20, 430, 470, "#F2CFA2", { awn: "#E4703A", door: 300, glass: [30, 230], sign: "小卖部", win: [[40, 30], [180, 30], [310, 30]] });
+    shop(450, 330, 600, "#D98F6B", { scr: "#E8A986", door: 40, glass: [160, 140], sign: "理发", sc: "#6F8F8A", st: "#FFF4E2", sr: 2, win: [[40, 40], [200, 40], [40, 170], [200, 170]] });
+    shop(900, 470, 420, "#EFE0C4", { awn: "#6F8F8A", glass: [40, 250], door: 340, sign: "旺铺转让", sr: -2, win: [] });
+    shop(1370, 360, 560, "#E8B36A", { scr: "#F2C988", door: 220, glass: [36, 150], sign: "五金", win: [[40, 36], [230, 36], [40, 160]] });
+    shop(1900, 420, 500, "#C9D3BC", { awn: "#E9A94C", glass: [34, 200], door: 290, sign: "包子", sr: 1.5, win: [[50, 20], [280, 20]] });
+    shop(2320, 300, 640, "#E39E7C", { scr: "#EDB79A", door: 104, sign: "", win: [[36, 40], [190, 40], [36, 180], [190, 180], [36, 320], [190, 320]] });
+    shop(2760, 500, 450, "#F4DDB4", { awn: "#D9653B", glass: [40, 280], door: 360, sign: "修手机 贴膜", win: [[60, 10], [350, 10]] });
+    // trees in the gaps, vending machine, bike
+    for (const x of [830, 1815, 2690]) { obj(g, S([[x - 12, 800], [x - 8, 560], [x + 12, 560], [x + 16, 800]], true), "#A06A48", 7); const P = S([[x - 92, 560], [x - 110, 470], [x - 60, 390], [x + 20, 360], [x + 90, 410], [x + 110, 490], [x + 70, 570], [x - 10, 590]], true); obj(g, P, "#F0B45F", 8); scribble(g, P, "#E58E3E", 26, 8, 0.6, 0.55); line(g, P, 8, INK, true); }
+    obj(g, R(1640, 606, 96, 194, 8), "#D9553B", 7); obj(g, R(1652, 622, 72, 90), "#FFF4E2", 5); for (let i = 0; i < 6; i++) obj(g, R(1658 + (i % 3) * 22, 630 + Math.floor(i / 3) * 42, 15, 32, 3), ["#EE7A30", "#6F8F8A", "#F2D479"][i % 3], 3);
+    { const y = 800; for (const x of [1120, 1224]) { line(g, E(x, y - 36, 36), 6, "#3F3638", true); } line(g, [[1120, 764], [1160, 712], [1206, 712], [1224, 764], [1166, 764], [1150, 704], [1136, 702]], 6, "#D9653B"); line(g, [[1206, 712], [1200, 690], [1222, 686]], 6, "#3F3638"); }
+    // pavement and road
+    fill(g, R(0, 800, SW, 140), "#EBD6B6"); for (let x = 40; x < SW; x += 164) line(g, [[x, 804], [x - 26, 930]], 4, "#CBAE86"); line(g, [[0, 800], [SW, 800]], 7); fill(g, R(0, 932, SW, 26), "#CDB795"); line(g, [[0, 932], [SW, 932]], 7); line(g, [[0, 958], [SW, 958]], 7);
+    fill(g, R(0, 962, SW, 120), "#8D8381"); for (let x = 60; x < SW; x += 412) fill(g, R(x, 1022, 200, 16), "#F4E6CC");
+    // poles and a wire
+    for (const x of [400, 1500, 2600]) { line(g, [[x, 940], [x + 4, 140]], 15, "#7C675C"); line(g, [[x - 50, 190], [x + 60, 186]], 9, "#7C675C"); }
+    for (const x of [-700, 400, 1500, 2600]) for (const k of [0, 1]) line(g, S([[x - 44 + k * 98, 188], [x + 300, 268 + k * 26], [x + 800, 268 + k * 20], [x + 1056 + k * 98, 188]]), 4, "#5B4A44");
+  }, SW, H, 21);
+  const DUSK = layer((g) => { const a = g.createLinearGradient(0, 0, 0, 800); a.addColorStop(0, "#F7C79A"); a.addColorStop(1, "#FDEBCB"); g.fillStyle = a; g.fillRect(0, 0, W, H); grain(g); scribble(g, R(0, 0, W, 800), "#FBDDB6", 80, 30, -0.3, 0.4); obj(g, E(1480, 250, 92), "#F58B4B", 9, "#D9653B");
+    seed(8); let x = -20; while (x < W) { const w = 90 + rnd() * 150, h = 240 + rnd() * 260; fill(g, R(x, 800 - h, w, h), "#F0BE93"); line(g, [[x, 800], [x, 800 - h], [x + w, 800 - h], [x + w, 800]], 4, "#DDA176"); x += w; } }, W, H, 22);
+
+  // ------------------------------------------------------------ flat backgrounds and props
+  const paper = (col, scr, n, a = 1) => layer((g) => { fill(g, R(0, 0, W, H), col, a); scribble(g, R(0, 0, W, H), scr, 90, 34, -0.5, 0.35); }, W, H, n);
+  const ORANGE = paper("#F2A35C", "#F6B67A", 31), CREAM = paper("#FBE9CD", "#F8DDB6", 32), NIGHTWALL = paper("#3A2C3C", "#443449", 33, 0.22), TITLE = paper("#FBF1E0", "#F7E6CC", 34);
+  const BUZZ = [41, 42, 43].map((n) => layer((g) => { for (let k = 0; k < 4; k++) { const r = 300 + k * 74, P = []; for (let a = 0; a < 360; a += 9) { const q = r + (rnd() - 0.5) * 30; P.push([1240 + Math.cos(a * Math.PI / 180) * q, 500 + Math.sin(a * Math.PI / 180) * q * 0.86]); } g.globalAlpha = 0.8 - k * 0.15; line(g, S(P, true), 7 - k, "#FFF0D6", true); } }, W, H, n));
+  const PHONE = layer((g) => {
+    obj(g, R(20, 20, 420, 760, 54), "#3F3638", 10); fill(g, R(46, 62, 368, 676, 26), "#FFF5E4");
+    write("录音机", 230, 128, 62, { g, id: 51 }); line(g, [[70, 150], [392, 146]], 4, "#D8BE9C");
+    fill(g, R(56, 232, 348, 78, 12), "#F7B885");
+    ["录音 0046", "录音 0047(1)", "录音 0051", "新录音", "新录音(2)", "555"].forEach((s, i) => { write(s, 82, 214 + i * 82, 46, { g, align: "left", id: 60 + i, rot: (i % 3 - 1) * 1.2, col: i === 1 ? "#743A2A" : "#9C7765" }); if (i) line(g, [[72, 150 + i * 82], [390, 150 + i * 82]], 2, "#E5CFB2"); });
+    obj(g, E(230, 708, 17), "#E4703A", 5);
+  }, 460, 800, 5);
+  const can = (g, w, h) => { const P = [[30, 10], [w - 30, 10], [w - 8, 40], [w - 8, h - 42], [w - 30, h - 10], [30, h - 10], [8, h - 42], [8, 40]]; obj(g, P, "#FFF3DE", 9); for (const [x, y, r] of [[0.3, 0.3, 40], [0.72, 0.46, 46], [0.3, 0.68, 48], [0.76, 0.82, 34], [0.72, 0.16, 26]]) { g.save(); K.path(g, P); g.clip(); flower(g, x * w, y * h, r, "#EE7A30", 5); g.restore(); } for (const y of [0, h - 42]) { g.save(); K.path(g, P); g.clip(); fill(g, R(0, y, w, 42), "#C9BDB2"); g.restore(); } line(g, [[10, 42], [w - 10, 42]], 6); line(g, [[10, h - 42], [w - 10, h - 42]], 6); line(g, P, 9, INK, true); };
+  const CAN = layer((g) => { g.translate(40, 150); line(g, S([[150, 20], [162, -60], [176, -118], [236, -136]]), 24, INK); line(g, S([[150, 20], [162, -60], [176, -118], [236, -136]]), 13, "#EE7A30"); can(g, 280, 470); }, 360, 640, 6);
+  const DROP = layer((g) => obj(g, S([[24, 6], [42, 44], [24, 62], [6, 44]], true), "#F2913F", 5), 48, 70, 7);
+  // the cake, whole and after
+  const plate = (g) => { obj(g, E(300, 400, 280, 58), "#FFF8EC", 9); line(g, E(300, 394, 205, 36), 4, "#E0B58C", true); };
+  const flag = (g, x, y, rot, k = 1) => { g.save(); g.translate(x, y); g.rotate(rot); g.scale(k, k); line(g, [[0, 0], [0, -150]], 7, "#C79A68"); obj(g, R(2, -152, 132, 74, 4), "#FFFDF3", 6); line(g, S([[18, -126], [40, -134], [52, -118], [78, -132], [92, -118], [116, -128]]), 4, "#5A4038"); line(g, S([[20, -100], [44, -106], [60, -94], [84, -104]]), 4, "#5A4038"); g.restore(); };
+  const CAKE = layer((g) => {
+    plate(g); const top = [[120, 236], [400, 176], [512, 262], [226, 330]];
+    obj(g, [[120, 236], [226, 330], [226, 434], [120, 336]], "#F3C27A", 8); obj(g, [[226, 330], [512, 262], [512, 356], [226, 434]], "#F7CF8C", 8);
+    fill(g, [[228, 372], [510, 302], [510, 322], [228, 394]], "#FFF8EC"); fill(g, [[122, 282], [224, 374], [224, 394], [122, 302]], "#FFF8EC"); line(g, [[226, 372], [510, 302]], 4, "#D8A060"); line(g, [[226, 394], [510, 322]], 4, "#D8A060");
+    obj(g, top, "#FFF1D6", 8); obj(g, S([[112, 234], [400, 168], [520, 260], [506, 292], [470, 274], [440, 312], [396, 292], [350, 330], [300, 310], [256, 350], [222, 338], [180, 318], [150, 290], [116, 268]], true), "#F59A45", 8);
+    for (const [x, y, r] of [[236, 250, 46], [356, 232, 48], [430, 262, 34]]) { obj(g, E(x, y, r, r * 0.56, 0, 360, -0.2), "#F27B22", 6); line(g, E(x, y, r * 0.78, r * 0.42, 0, 360, -0.2), 4, "#FFE3B8", true); for (let a = 0; a < 6; a++) line(g, [[x, y], [x + Math.cos(a * 1.05) * r * 0.7, y + Math.sin(a * 1.05) * r * 0.38]], 3, "#FFE3B8"); }
+    line(g, [[226, 346], [226, 434]], 7); flag(g, 318, 246, 0.1);
+  }, 600, 480, 8);
+  const EMPTY = layer((g) => { plate(g); seed(77); for (let i = 0; i < 15; i++) obj(g, E(190 + rnd() * 230, 376 + rnd() * 38, 4 + rnd() * 8), rnd() < 0.5 ? "#F3C27A" : "#F59A45", 3); flag(g, 330, 404, 1.45); }, 600, 480, 9);
+  const NOTE = layer((g) => { g.translate(960, 560); g.rotate(-0.06); line(g, [[-760, 176], [-520, 40]], 30, "#C79A68"); obj(g, R(-560, -290, 1120, 560, 16), "#FFFDF3", 14); line(g, [[-470, 150], [-60, 146]], 4, "#E2D2BB"); line(g, [[-470, -20], [460, -26]], 4, "#E2D2BB");
+    write("我的 别动", -20, -50, 300, { g, rot: -2, id: 81, col: "#3F3638" }); const P = [[60, 96], [420, 78], [450, 196], [70, 206]]; write("——小", -210, 190, 180, { g, rot: 2, id: 84, col: "#3F3638" }); scribble(g, P, "#3F3638", 9, 11, -0.4, 0.95); scribble(g, P, "#3F3638", 13, 9, 0.7, 0.9); obj(g, E(-420, 196, 34, 26), "#F59A45", 5); }, W, H, 12);
+  const KITCHEN = layer((g) => { fill(g, R(0, 0, W, 800), "#EFD0A8"); for (let y = 60; y < 760; y += 118) line(g, [[0, y], [W, y + 3]], 3, "#DDB483"); for (let x = 50; x < W; x += 150) line(g, [[x, 0], [x + 2, 790]], 3, "#DDB483"); flower(g, 1475, 355, 40, "#E8A063", 4); flower(g, 1775, 119, 40, "#E8A063", 4);
+    obj(g, R(90, 340, 300, 24, 5), "#B9835A", 7); obj(g, S([[130, 338], [126, 268], [196, 262], [200, 338]], true), "#6F8F8A", 6); line(g, E(208, 302, 20, 22, -80, 90), 7); obj(g, R(244, 250, 56, 88, 8), "#E6C14F", 6); obj(g, R(316, 282, 50, 56, 6), "#FFF4E2", 6); }, W, H, 13);
+  const TABLE = layer((g) => { const P = [[-20, 800], [W + 20, 792], [W + 20, 1100], [-20, 1100]]; fill(g, P, "#FFF1DA"); g.save(); K.path(g, P); g.clip(); for (let x = -60; x < W + 60; x += 150) { g.globalAlpha = 0.55; fill(g, [[x, 790], [x + 74, 790], [x + 60, 1090], [x - 30, 1090]], "#EE8A48"); } for (const y of [842, 972]) { g.globalAlpha = 0.5; fill(g, R(-20, y, W + 40, 58), "#EE8A48"); } g.restore(); line(g, [[0, 800], [W, 792]], 10); }, W, H, 14);
+  const MONITOR = layer((g) => { obj(g, R(70, 96, 1070, 690, 40), "#5B4A4E", 11); obj(g, R(118, 140, 974, 592, 10), "#1B1620", 8); obj(g, S([[500, 786], [480, 872], [730, 872], [710, 786]], true), "#4A3A3E", 9); obj(g, R(400, 866, 410, 30, 10), "#5B4A4E", 8); obj(g, E(1060, 758, 10), "#EE7A30", 4); line(g, S([[780, 890], [900, 960], [1060, 930], [1240, 990]]), 8, "#1B1620"); }, W, H, 15);
+
+  // ------------------------------------------------------------ the game on the monitor (186 x 112 fat pixels)
+  const gc = canvas(186, 112), G = gc.getContext("2d");
+  const GIRL = ["..oooo....", ".oooooof..", ".oosssof..", "oooksko...", "oosssso...", "oowwwwo...", ".owwwww...", ".swwwws...", "..bbbb....", "..bobb....", "..s..s....", "..b..b....", "..w..w...."];
+  const COL = { o: "#F07C38", f: "#FFD58A", s: "#FFE8D2", k: "#3A2320", w: "#FFF3DE", b: "#3F3638" };
+  const FONT = { G: "0111010000101111000101110", A: "0111010001111111000110001", M: "1000111011101011000110001", E: "1111110000111101000011111", O: "0111010001100011000101110", V: "1000110001100010101000100", R: "1111010001111101001010001" };
+  const px = (x, y, w, h, c) => { G.fillStyle = c; G.fillRect(Math.round(x), Math.round(y), w, h); };
+  const big = (s, x, y, c) => [...s].forEach((ch, i) => { if (FONT[ch]) [...FONT[ch]].forEach((b, k) => b === "1" && px(x + i * 14 + (k % 5) * 2, y + Math.floor(k / 5) * 2, 2, 2, c)); });
+  function run(u, die, lives) {            // u = seconds since this try began; she walks into the same hole every time
+    const dead = u >= die, cam = Math.min(u, die) * 46; px(0, 0, 186, 112, "#8CCAD0"); px(140, 12, 16, 16, "#FFE08A");
+    for (let i = 0; i < 5; i++) { const x = ((i * 53 - cam * 0.3) % 240 + 240) % 240 - 30; px(x, 18 + (i % 3) * 10, 22, 5, "#FFFFFF"); px(x + 5, 15 + (i % 3) * 10, 11, 4, "#FFFFFF"); }
+    for (let i = 0; i < 8; i++) { const x = ((i * 41 - cam * 0.6) % 300 + 300) % 300 - 40; px(x, 74, 26, 20, "#7FB070"); px(x + 6, 68, 14, 8, "#7FB070"); }
+    const hole = 50 + die * 46, j0 = die * 0.42; for (let x = -8; x < 190; x += 8) { const wx = x + 8 - (cam % 8) + cam; if (wx > hole - 3 && wx < hole + 24) continue; px(x + 8 - (cam % 8), 92, 8, 20, "#B4703F"); px(x + 8 - (cam % 8), 92, 8, 4, "#7CB358"); }
+    px(50 + j0 * 46 + 15 - cam, 84, 8, 8, "#8A5A3E"); px(50 + j0 * 46 + 17 - cam, 81, 4, 4, "#4E6B3A"); for (let i = 0; i < 3; i++) if (50 + j0 * 46 + 8 + i * 9 - cam > 52) px(50 + j0 * 46 + 8 + i * 9 - cam, 58, 4, 6, "#FFD23E");
+    let y = 79; const k = (u - j0) / 0.62; if (k > 0 && k < 1) y -= Math.sin(k * Math.PI) * 24; const f = dead ? (u - die) : 0; if (dead) y += 130 * f * f - 6 * f;
+    GIRL.forEach((row, r) => [...row].forEach((c, q) => { if (c !== ".") { const leg = r > 9 && !dead && !(k > 0 && k < 1) && Math.floor(u * 9) % 2; px(54 + q + (leg ? (q < 4 ? 1 : -1) : 0), y + r, 1, 1, COL[c]); } }));
+    if (f > 0.55) { px(0, 0, 186, 112, "rgba(27,18,30,0.72)"); big("GAME", 64, 38, "#FFF3DE"); big("OVER", 64, 56, "#F07C38"); }
+    for (let i = 0; i < 3; i++) { px(6 + i * 10, 6, 3, 3, i < lives ? "#E4513A" : "#5B7F86"); px(10 + i * 10, 6, 3, 3, i < lives ? "#E4513A" : "#5B7F86"); px(6 + i * 10, 8, 7, 3, i < lives ? "#E4513A" : "#5B7F86"); px(8 + i * 10, 11, 3, 2, i < lives ? "#E4513A" : "#5B7F86"); }
+  }
+
+  // ------------------------------------------------------------ scenes
+  const tx = (v, dy = 0) => v;
+  const scenes = {
+    title(t) { ctx.drawImage(TITLE, 0, 0); write("短片（）", 800, 600, 380, { rot: -5, t, id: 9, shown: Math.ceil(prog(t, 0.15, 0.9) * 4) }); },
+    sleep(t) {
+      room(t, false); ctx.drawImage(CUSHION, 810, 790); const L = C.poke;
+      if (t < L) { const b = Math.sin((t - C.sleep) * 1.9); her("sleep", b > 0 ? 0 : 1, 1130, 968, 0.68, { sy: 1 + b * 0.008 }); }
+      else if (t < L + 0.9) { const k = prog(t, L, L + 0.16); her("poke", 0, 1130, 972 - Math.sin(k * Math.PI) * 46, 0.68); }
+      else if (t >= V.a4.t - 0.25) { const a = t < V.a4.t + 0.5 ? 0 : t < V.a4.t + 1.5 ? 1 : 3; her("yawn", a, 1130, 972, 0.68); }
+      else stand(t, 1130, 972, 0.68);
+      if (t > L - 0.5 && t < L + 0.35) { const k = prog(t, L - 0.5, L), d = t < L ? out(k) : 1 - prog(t, L + 0.1, L + 0.35); ctx.save(); ctx.translate(lerp(2100, 1352, d), lerp(560, 500, d)); ctx.rotate(-0.12); ctx.drawImage(HAND, -20, -90); ctx.restore(); }
+    },
+    walk(t) {
+      const a = C.walk, stop = C.stop, back = C.back, v = 300; let off = Math.min(t, stop) - a; off = off * v - Math.max(0, t - back) * v * 1.25;
+      ctx.drawImage(DUSK, 0, 0); const o = ((off + 620) % SW + SW) % SW; ctx.drawImage(STREET, o - SW, 0); ctx.drawImage(STREET, o, 0);
+      if (t < stop) her("walk", Math.floor((t - a) * 9.5), 1000, 918, 0.6);
+      else if (t < back) { if (t > V.b2.t + 0.9 && !speaking(t)) her("think", 0, 1000, 918, 0.6); else stand(t, 1000, 918, 0.6); }
+      else her("walk", Math.floor((t - back) * 11.5), 1000 + (t - back) * 130, 918, 0.6, { flip: true });
+    },
+    listen(t) {
+      ctx.drawImage(ORANGE, 0, 0); const u = t - C.listen, off = t > V.c2.t - 0.5 && t < V.c3.t; ctx.save(); if (!off) { ctx.globalAlpha = 0.9; ctx.drawImage(BUZZ[Math.floor(u * 4) % 3], 0, 0); } ctx.restore();
+      line(ctx, S([[1092, 640], [1010, 800], [860, 880], [720, 800], [612, 850]]), 8, "#3F3638"); ctx.save(); ctx.translate(430, 560); ctx.rotate(-0.1); ctx.drawImage(PHONE, -230, -400); ctx.fillStyle = "#743A2A"; if (off) { ctx.beginPath(); ctx.moveTo(122, -150); ctx.lineTo(152, -130); ctx.lineTo(122, -110); ctx.fill(); } else for (const x of [122, 142]) ctx.fillRect(x, -149, 10, 38); ctx.restore();
+      if (off) stand(t, 1240, 1010, 0.8); else her("read", Math.floor(u / (TL.beat)), 1240, 1010, 0.8);
+    },
+    game(t) {
+      ctx.drawImage(NIGHTWALL, 0, 0); ctx.fillStyle = "#241A29"; ctx.fillRect(0, 900, W, 180); const glow = ctx.createRadialGradient(620, 440, 300, 620, 440, 1150); glow.addColorStop(0, `rgba(130,205,210,${0.24 + hash(Math.floor(t * 8)) * 0.05})`); glow.addColorStop(1, "rgba(130,205,210,0)"); ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H); ctx.drawImage(MONITOR, 0, 0);
+      const d1 = C.die1 - C.game, r2 = C.retry; if (t < r2) run(t - C.game, d1, 2); else run(t - r2, C.die2 - r2, 1);
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(gc, 140, 156, 930, 560); ctx.imageSmoothingEnabled = true; ctx.fillStyle = "rgba(20,10,24,0.13)"; for (let y = 156; y < 716; y += 5) ctx.fillRect(140, y, 930, 1);
+      
+      ctx.drawImage(CUSHION, 1180, 800); const fl = 0.10 + hash(Math.floor(t * 8)) * 0.07, tint = shade(230, 0, 800, 0, `rgb(${205 + fl * 200 | 0},${240 + fl * 60 | 0},244)`, "#9186BC");
+      const o = { tint }; if (t > C.die1 + 0.1 && t < V.d3.t - 0.15) her("poke", 0, 1500, 990, 0.66, o); else if (t >= V.d3.t - 0.15 && t < r2) stand(t, 1500, 990, 0.66, o); else if (t > C.die2 + 0.5) her("bored", 0, 1500, 990, 0.7, o);
+      else { const q = Math.sin(t * 17) * 0.006; her("sit", t < C.die1 - 1 || t >= r2 ? 0 : 0, 1500, 986, 0.7, { ...o, rot: q }); }
+    },
+    soda(t) {
+      ctx.drawImage(CREAM, 0, 0); const u = t - C.soda, e = V.e2.t; her("tea", t < V.e1.t - 0.1 ? 2 : t < V.e1.t + V.e1.d + 0.35 ? 0 : t < e - 0.55 ? 2 : 0, 640, 1016, 0.84);
+      const k = step(prog(t, e - 0.45, e + 0.15), 7) , rot = k * 2.75; ctx.save(); ctx.translate(1530, 590 - Math.sin(k * Math.PI) * 70 - k * 60); ctx.rotate(0.1 + rot + (t > e + 0.3 && t < e + 1.2 ? Math.sin(t * 30) * 0.05 : 0)); ctx.drawImage(CAN, -180, -385); ctx.restore();
+      const d = t - (e + 0.95); if (d > 0) { const y = 905 + 620 * d * d; if (y < 1100) ctx.drawImage(DROP, 1526, y); }
+    },
+    cake(t) {
+      if (t >= C.note && t < C.noteEnd) { ctx.drawImage(CREAM, 0, 0); ctx.save(); const k = 1 + (t - C.note) * 0.012; ctx.translate(960, 540); ctx.scale(k, k); ctx.translate(-960, -540); ctx.drawImage(NOTE, 0, 0); ctx.restore(); return; }
+      ctx.drawImage(KITCHEN, 0, 0); const ate = t >= C.bite, x = 1230, y = 1240, s = 0.9;
+      if (!ate) { if (t > V.f1.t + V.f1.d + 0.25 && t < V.f2.t - 0.05) her("think", 0, x, y, s); else stand(t, x, y, s); }
+      else if (t < V.f3.t - 0.1 || (t > V.f3.t + V.f3.d && t < C.note)) her("angry", 0, x, y, s, { sy: 1 - 0.012 * Math.abs(Math.sin(t * 11)), sx: 1 + 0.008 * Math.abs(Math.sin(t * 11)) }); else if (t < C.note) stand(t, x, y, s); else her("shy", 0, x, y, s);
+      ctx.drawImage(TABLE, 0, 0); ctx.save(); ctx.translate(600, 560); ctx.scale(1.15, 1.15); ctx.drawImage(ate ? EMPTY : CAKE, -300, -150); ctx.restore();
+    },
+    night(t) {
+      room(t, true); ctx.drawImage(CUSHION, 810, 790); ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.drawImage(DARK, 0, 0); ctx.restore();
+      const o = { tint: moonTint };
+      if (t >= V.g3.t - 0.3 && t < V.g4.t - 0.5) her("yawn", t < V.g3.t + 0.15 ? 0 : t < V.g3.t + V.g3.d + 0.2 ? 1 : 3, 1130, 972, 0.68, o); else if (t >= V.g4.t - 0.5) { const b = Math.sin((t - V.g4.t) * 1.9); her("sleep", b > 0 ? 0 : 1, 1130, 968, 0.68, { ...o, sy: 1 + b * 0.006 }); } else stand(t, 1130, 972, 0.68, o);
+    },
+    black(t) { ctx.fillStyle = "#0B0808"; ctx.fillRect(0, 0, W, H); if (t > C.black + 0.7) write("声音是ai的（", 1660, 1022, 52, { rot: -1.5, col: "#8F7A6C", t, id: 99 }); },
+  };
+  const HAND = layer((g) => { const P = S([[20, 92], [40, 74], [150, 70], [190, 46], [260, 34], [620, 20], [660, 180], [300, 176], [230, 190], [176, 176], [190, 150], [160, 128], [44, 112]], true); obj(g, P, "#FFE6CF", 9); obj(g, S([[330, 10], [680, -10], [700, 220], [340, 200]], true), "#8C98A8", 9); line(g, S([[196, 150], [240, 148], [262, 130]]), 5); }, 700, 230, 16);
+  const ORDER = ["title", "sleep", "walk", "listen", "game", "soda", "cake", "night", "black"];
+
+  function render(t) {
+    let n = ORDER[0]; for (const k of ORDER) if (t >= (C[k] || 0) - 1e-4) n = k;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; seed(Math.floor(t * 6) + 1);
+    if (n !== "black" && n !== "title") { const z = 1.012; ctx.translate(960 + Math.sin(t * 0.9) * 5 + Math.sin(t * 2.3) * 2, 540 + Math.cos(t * 1.1) * 4); ctx.rotate(Math.sin(t * 0.7) * 0.0016); ctx.scale(z, z); ctx.translate(-960, -540); }
+    scenes[n](t); say(t);
+  }
+  window.__promo = { ready: Promise.resolve(), duration: TL.duration, render };
+  window.__ready = true;
+  // playing it in a browser
+  if (!exportMode) { const a = new Audio("audio/mix.m4a"); cv.onclick = () => (a.paused ? a.play() : a.pause()); const loop = () => { render(Math.min(a.currentTime, TL.duration - 0.01)); requestAnimationFrame(loop); }; loop(); }
+})();
+</script>
+</body>
+</html>
