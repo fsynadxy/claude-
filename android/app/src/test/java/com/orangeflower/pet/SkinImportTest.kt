@@ -100,6 +100,16 @@ class SkinImportTest {
         }
     }
 
+    /** The first drawings are cut out of white paper: none of it may be left between strands of hair, and her feet stay solid. */
+    @Test fun theOldDrawingsHaveNoPaperLeftInThem() {
+        fun alpha(path: String, x: Int, y: Int) = android.graphics.BitmapFactory.decodeStream(app.assets.open(path)).getPixel(x, y) ushr 24
+        for ((frame, x, y) in listOf(Triple("tea_01", 201, 270), Triple("tea_01", 214, 352), Triple("read_02", 200, 348), Triple("dizzy_01", 250, 316), Triple("tea_01", 333, 722)))
+            assertTrue("$frame $x,$y", alpha("skins/whitedress/$frame.webp", x, y) < 30)
+        for (frame in listOf("wave_01", "wave_02", "wave_03", "idle_01"))
+            for (x in listOf(300, 342)) assertTrue("$frame foot $x", alpha("skins/whitedress/$frame.webp", x, 755) > 230)
+        assertTrue(alpha("pet/curtsy_04.webp", 456, 520) < 30)
+    }
+
     @Test fun aRedrawnLookKeepsItsIdentityInBothDrawings() {
         val new = Skins.find(app, Skins.CLAUDETTE)!!
         assertEquals("skins/claudette", new.assetDir)

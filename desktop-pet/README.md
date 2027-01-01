@@ -129,3 +129,12 @@ python3 tools/compose.py   # 统一画布，输出白底、透明、贴纸三个
 - 桌宠窗口贴身：以前窗口是整块 152×190 dp（按大小缩放）的长方形，透明的边也挡点按。现在 `PetController.fitWindow()` 每帧用当前动作帧的不透明范围（`Sprites.opaqueBounds`，按缩放后的帧算一次并缓存），经过 `PetView` 的同一套变换（翻转、呼吸缩放、旋转、上下偏移，`PetView.visibleRect`）再并上头顶特效，四周留 4 dp，得到窗口该盖住的范围；窗口立刻长大，缩小要差出 20 dp 才缩，免得呼吸时每帧改窗口大小。`PetView` 以 `boxW/boxH` 作整个画框，按窗口的起点 `winLeft/winTop` 平移后照原样绘制。物理和位置仍按整个画框算，只是 `pushLayout` 把窗口放到画框里的那一块。
 - 穿透模式（`Prefs.passThrough`）：桌宠窗口和气泡窗口加 `FLAG_NOT_TOUCHABLE`，透明度取 `min(0.8, InputManager.maximumObscuringOpacityForTouch)`（安卓 12 起系统拦下穿过更不透明的其他应用窗口的点按）。常驻通知多了“穿透 / 取消穿透”按钮（`PetService.ACTION_PASS_THROUGH`，带 `EXTRA_ON`），主界面“桌面行为”里也有开关。打开时收起头顶输入框，正被拎着的话让她掉下去。
 - 测试：`visibleRect` 和平台 `Matrix` 按 `onDraw` 同样顺序变换的结果一致（翻转、呼吸、旋转、偏移的组合）；不透明范围忽略几乎透明的像素；窗口范围包含身体和特效、比整个画框窄得多。
+
+## 1.7.0
+- 三个内置形象：Claude、Claudette（各有新旧两套画风，`Skin.classicDir` + `Skins.setClassic`）和 Claurie；流程见 `tools/pipeline/claude|whitedress|claurie/`。
+- Claurie 的声音：`VoiceKind.ZIPVOICE`，照着语音包里的几秒参考音频现场合成；语音包由发布流程从公开模型做出来（`tools/pipeline/claurie/voice/build.sh`），固定挂在 1.7.0 的发布页，**不要删**。
+
+## 1.7.0.1
+- 旧版 Claudette 从原图重新抠了一遍（`tools/pipeline/whitedress/paper.py`）：以前只看白块外圈 4 像素够不够深，发丝边的过渡色把比例拉低，头发圈里的纸就漏掉了；现在看外圈是不是棕线或橙发（裙子和皮肤外圈是粉的）。
+- `wave4` 原图上排的脚被格子边切断，抠出来是空的；`frames2.py` 里的 `mend_feet` 用下排的脚补上。
+- 旧版 Claude 头发缝里 23 处小白点用 `tools/pipeline/pockets.py` 直接在成品上清掉。

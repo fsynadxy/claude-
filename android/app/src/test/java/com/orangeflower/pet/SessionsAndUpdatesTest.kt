@@ -24,6 +24,8 @@ class SessionsAndUpdatesTest {
         assertTrue(Updates.isNewer("1.3.0", "1.2.0"))
         assertTrue(Updates.isNewer("v1.10.0", "1.9.9"))
         assertTrue(Updates.isNewer("1.3.1", "1.3"))
+        assertTrue(Updates.isNewer("1.7.0.1", "1.7.0"))
+        assertFalse(Updates.isNewer("1.7.0", "1.7.0.1"))
         assertFalse(Updates.isNewer("1.3.0", "1.3.0"))
         assertFalse(Updates.isNewer("1.2.9", "1.3.0"))
     }

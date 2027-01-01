@@ -1,14 +1,16 @@
-import json, numpy as np
+import json, os, sys, numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
-import cut
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')]
+import cut, paper
 
-CW, CH, BASE, UNIT = 640, 800, 780, 640   # canvas, feet baseline, standing height in px
+K = float(os.environ.get('SCALE', 1))      # 1.6 for the films
+CW, CH, BASE, UNIT = round(640 * K), round(800 * K), round(780 * K), round(640 * K)   # canvas, feet baseline, standing height in px
 # anim: src, layout (c,r), cells used, anchor, scale ref
 #   ref: ('self', cell) -> that cell's bbox height is a standing height
 #        ('borrow', anim, factor) -> reuse another anim's px-scale
-import os
 F = json.load(open('scales.json')) if os.path.exists('scales.json') else {}
+F = {k: v * (K if k in ('sit', 'sleep', 'hang', 'climb') else 1) for k, v in F.items()}
 CFG = {
  'walk':   dict(src='walk8', grid=(4, 2), cells=[0, 1, 2, 3, 4, 5, 6, 7], anchor='feet', ref=('self', 0, 1.0)),
  'drag':   dict(src='drag', grid=(1, 1), cells=[0], anchor='air', ref=('self', 0, 1.0)),
@@ -36,6 +38,7 @@ CFG = {
  'hang':   dict(src='hang', grid=(2, 1), cells=[0, 1], anchor='top', ref=('fixed', F.get('hang', 0.45))),
 }
 ORDER = ['poke', 'read', 'wave'] + [k for k in CFG if k not in ('poke', 'read', 'wave')]
+if len(sys.argv) > 1: ORDER = [k for k in ORDER if k in sys.argv[1:]]     # only some of them, to try something
 
 def load_cells(name, cfg):
     rgb = np.array(Image.open(f'raw/{cfg["src"]}.jpg').convert('RGB')).astype(np.float64)
@@ -50,6 +53,11 @@ def load_cells(name, cfg):
         h, w = y1 - y0, x1 - x0
         protect[y0 + int(h * 0.17): y0 + int(h * 0.38), x0 + int(w * 0.33): x0 + int(w * 0.67)] = True
     fg, a = cut.cutout(rgb, protect=protect)
+    face = protect.copy()
+    for cid, size, sl in comps0:      # the face sits lower or further aside in some poses
+        y0, x0 = sl[0].start, sl[1].start; h, w = sl[0].stop - y0, sl[1].stop - x0
+        if name not in ('walk', 'climb'): face[y0 + int(h * 0.14): y0 + int(h * (0.40 if name not in ('sit', 'sleep', 'hang', 'land', 'bored', 'fall') else 0.52)), x0 + int(w * 0.33): x0 + int(w * 0.67)] = True
+    fg, a = paper.clear(rgb, a, face)
     lab, comps = cut.components(a, min_px=int(H * W * 0.00004))
     cells = {i: np.zeros((H, W), bool) for i in range(c * r)}
     for cid, size, s in comps:
@@ -76,10 +84,37 @@ def load_cells(name, cfg):
         out.append(dict(fg=fg, a=al, bb=bb, cell_x0=x0c, cell_w=W / c, cell_y0=(idx // c) * H / r))
     return out
 
+def mend_feet(cells, good=2):
+    """The upper row of wave4 was drawn over the edge of its cell: her feet are cut off and, without a closed outline,
+    come out hollow. The lower row has the same legs with whole feet, so those are put underneath."""
+    import cv2
+    def crop(fr): x0, y0, x1, y1 = fr['bb']; return fr['fg'][y0:y1, x0:x1], fr['a'][y0:y1, x0:x1]
+    white = lambda f, a: (f * a[..., None] + 255 * (1 - a[..., None])).astype(np.float32).mean(2)
+    gf, ga = crop(cells[good]); gw = white(gf, ga)
+    for fr in cells[:2]:
+        f, a = crop(fr); w = white(f, a); H, W = a.shape; cx = W // 2
+        y0, y1, x0, x1 = H - 260, H - 90, max(cx - 260, 0), min(cx + 260, W)
+        res = cv2.matchTemplate(gw, w[y0:y1, x0:x1], cv2.TM_CCOEFF_NORMED); _, v, _, (mx, my) = cv2.minMaxLoc(res)
+        dy, dx = my - y0, mx - x0                                     # (x, y) here is (x + dx, y + dy) in the good one
+        join = H - 84; n = ga.shape[0] - dy                            # height once the feet are whole
+        nf = np.zeros((n, W, 3)); na = np.zeros((n, W)); nf[:join], na[:join] = f[:join], a[:join]
+        for y in range(join, n):
+            k = min(1.0, (y - join) / 10)                              # a short cross-fade over the ankles
+            for src, dst in ((gf, nf), (ga, na)):
+                row = np.zeros_like(dst[y]); xs = np.arange(W); ok = (xs + dx >= 0) & (xs + dx < ga.shape[1]); row[ok] = src[y + dy][xs[ok] + dx]
+                dst[y] = row if k == 1 or y >= H else row * k + (f if dst is nf else a)[y] * (1 - k)
+        x, y, *_ = fr['bb']; print(f'  feet added: match {v:.3f}, offset {dx},{dy}, {n - H} px longer')
+        full_f = np.zeros((y + n, x + W, 3)); full_a = np.zeros((y + n, x + W)); full_f[y:, x:], full_a[y:, x:] = nf, na
+        fr.update(fg=full_f, a=full_a, bb=(x, y, x + W, y + n))
+
 scales, frames_meta, manifest = {}, {}, {}
 for name in ORDER:
     cfg = CFG[name]
     cells = load_cells(name, cfg)
+    whole = cells[1]['bb'][3] - cells[1]['bb'][1] if name == 'wave' else 0
+    if name == 'wave':
+        mend_feet(cells)
+        for fr in cells: fr['s'] = UNIT / (fr['bb'][3] - fr['bb'][1] if fr is cells[0] or fr is cells[1] else whole)     # all four stand equally tall
     kind, *rest = cfg['ref']
     if kind == 'self':
         i, f = rest
@@ -89,6 +124,7 @@ for name in ORDER:
     else:
         other, f = rest; scales[name] = scales[other] * f
     s = scales[name]
+    if name == 'wave': scales['wave'] = UNIT / whole      # what the other poses were sized by
     # common horizontal placement: cell-relative, then center the union of frames
     rel = []
     for fr in cells:
@@ -101,6 +137,7 @@ for name in ORDER:
         x0, y0, x1, y1 = fr['bb']
         if cfg.get('perframe_h'):
             s = cfg['perframe_h'] / (y1 - y0)
+        s = fr.get('s', s)
         crop_rgb = fr['fg'][y0:y1, x0:x1]; crop_a = fr['a'][y0:y1, x0:x1]
         nw, nh = max(1, round((x1 - x0) * s)), max(1, round((y1 - y0) * s))
         pre = np.dstack([crop_rgb * crop_a[..., None], crop_a * 255])
@@ -119,7 +156,7 @@ for name in ORDER:
         elif anchor == 'feet_rel':      # keep cell-relative heights (bounce); union bottom on baseline
             py = round(BASE - (uy1 - uy0) * s + (rr[1] - uy0) * s)
         elif anchor == 'top':
-            py = round(40 + (rr[1] - uy0) * s)
+            py = round(40 * K + (rr[1] - uy0) * s)
         else:  # air: centered vertically with the standing figure's center
             py = round(BASE - UNIT / 2 - nh / 2)
         canvas = Image.new('RGBA', (CW, CH), (0, 0, 0, 0))

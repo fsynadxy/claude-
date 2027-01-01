@@ -8,6 +8,7 @@
 4. `jobs2.py`：所有动作的提示词（没有书：看书换成提着裙摆轻轻摇摆 `twirl4`，坐着看书换成看一朵小花）。`run.py` 里把 `import jobs` 换成 `import jobs2 as jobs` 来生成。
 5. `idle2.py`：眨眼只取两只眼睛的椭圆区域（刘海压着眼睛，用矩形会把头发切出接缝），说话只取嘴巴。
 6. `frames2.py` + `scales.json`：抠图、排版到 640×800 画布；坐、睡、挂、爬的缩放按头的大小和待机对齐手动定的。
+7. 1.7.0.1 起先跑 `base_cut.py`（待机图），抠图多一步 `paper.py`（清掉头发圈里的白纸）；挥手的脚用 `mend_feet` 补。工作目录里要有 `raw/`（就是 `generated/whitedress/`）、`scales.json` 和 `work/base_reference_white.png`（`raw/base.png` 的副本）。`SCALE=1.6` 可以导出视频用的高清版，后面跟动作名可以只做几个。
 
 ## 第二版（精进）
 
