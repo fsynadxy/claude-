@@ -81,8 +81,8 @@ cut('hop', 0.9); say('d7', 1.35); cut('art', 0.5); say('d8', 0.3); cut('load', 0
 cut('fixed', 0.75); say('e0', 0.35); cut('long', 0.55); say('e0a', 0.3)
 cut('end', 0.7); say('e1', 0.5); say('e2', 0.55); say('e3', 0.45); say('e4', 0.6)
 cut('black', 1.3); cut('close', 1.9)
-# after the end: what the two small versions brought, and the three of them as line drawings
-cut('v1701', 3.0); cut('v1702', 5.6); cut('lines', 6.0); dur = t + 7.4
+# after the end: what the two small versions brought
+cut('notes', 3.0); dur = t + 12.5
 order = list(L); stops = sorted(cuts.values()); ends = {}
 for i, k in enumerate(order):
     stay = at[k] + D[k] + 0.9

@@ -161,13 +161,11 @@ t = C['close'] + 0.28; knock(t, 620, 0.55); knock(t + 0.2, 760, 0.22); knock(t +
 for k, m in enumerate((60, 64, 67, 72, 76)): put(music, pluck(m, 2.2, 0.6, 0.997), t + 0.45 + k * 0.045, 0.34)
 # ---- after the end: a quiet round, with a pen writing
 def pen(t, d, g=0.05): x = bp(noise(d), 2600, 7800) * np.hanning(int(d * SR)) ** 0.5; x *= 0.55 + 0.45 * np.sin(2 * np.pi * 9 * tt(d)[:len(x)]); put(sfx, x, t, g)
-a = C['v1701']; end = T['duration'] - 0.8; i = 0; AR = [[60, 64, 67, 72, 67, 64], [57, 60, 64, 69, 64, 60], [53, 57, 60, 65, 60, 57], [55, 59, 62, 67, 62, 59]]; h = 0.36
+a = C['notes']; end = T['duration'] - 0.8; i = 0; AR = [[60, 64, 67, 72, 67, 64], [57, 60, 64, 69, 64, 60], [53, 57, 60, 65, 60, 57], [55, 59, 62, 67, 62, 59]]; h = 0.36
 while a + i * h < end - 1.4: put(music, pluck(AR[i // 6 % 4][i % 6], 1.7, 0.4, 0.996), a + 0.1 + i * h + rng.normal(0, 0.008), 0.27 if i % 6 else 0.34, (i % 3 - 1) * 0.15); i += 1
 for k, m in enumerate((48, 55, 60, 64, 67, 72)): put(music, pluck(m, 2.6, 0.5, 0.997), a + 0.1 + i * h + k * 0.05, 0.34)
-for k in range(3): pen(C['v1701'] + 0.5 + k * 0.75, 0.6)
-for k in range(4): pen(C['v1702'] + 0.5 + k * 0.75, 0.6)
-swish(C['v1701'] + 1.7, 0.5, 2000, 6000, 0.1); [ding(C['v1702'] + 0.55 + k * 0.35, m, 0.07) for k, m in enumerate((79, 84, 88))]
-for k in range(3): pen(C['lines'] + 0.25 + k * 0.55, 1.7, 0.055)
+for d in (0.6, 1.2, 1.9, 2.6, 3.6, 4.2, 4.9, 5.6): pen(C['notes'] + d, 0.5)
+for k, m in enumerate((79, 84, 88)): ding(C['notes'] + 0.2 + k * 0.16, m, 0.05)
 # ---- the three of them
 for k, v in V.items():
     p = f'audio/lines/{k}.wav'
