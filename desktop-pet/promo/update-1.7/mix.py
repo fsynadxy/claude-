@@ -59,8 +59,8 @@ def tone(a, b, f, g): x = lp(noise(b - a), f); x = x / (abs(x).max() + 1e-9); k 
 # ---- curtain up, the talk
 strum('C', 0.15, 0.3); strum('F', 0.55, 0.26); strum('C', 0.95, 0.34); put(music, pluck(84, 1.2, 0.9), 1.0, 0.3)
 swish(C['curtain'] - 0.05, 1.1, 300, 2600, 0.4); tone(C['curtain'], C['fall'], 300, 0.02)
-tune(C['curtain'] + 0.4, C['fall'] - 0.1, B, g=0.22)
-for k in ('p151', 'p152', 'photo', 'p153', 'p160', 'p170'):                 # the eraser, twice across
+tune(C['curtain'] + 0.4, C['memo'], B, g=0.22); tune(C['memo'] + 0.05, C['gap'], B, ('F', 'G7', 'Em', 'Am'), g=0.17, mel=False); tune(C['gap'] + 0.05, C['play'], B, g=0.22); tune(C['p170'] + 0.05, C['fall'] - 0.1, B, g=0.22)
+for k in ('p151', 'p151b', 'p152', 'p152b', 'photo', 'photo2', 'api', 'p153', 'p153b', 'p153c', 'p160', 'p170'):                 # the eraser, twice across
     for q in range(3): swish(C[k] + q * 0.15, 0.17, 1100, 4200, 0.28)
 swish(C['memo'], 0.35, 1500, 7000, 0.22)
 for k in range(4): swish(C['memo'] + (0.3, 0.55, 0.8, 1.1)[k], 0.22, 2500, 8000, 0.09)
@@ -68,6 +68,25 @@ for q in (1.5, 1.66): swish(C['memo'] + q, 0.18, 2000, 7000, 0.2)
 put(sfx, sweep(900, 300, 0.25) * np.hanning(int(0.25 * SR)), C['through'] + 0.25, 0.12); swish(C['through'] + 0.45, 0.3, 500, 2500, 0.2)
 p = C['press'] + 0.62; click(p, True, 0.5); ding(p + 0.03, 88); ding(p + 0.11, 93)
 for i in range(7): ding(p + 0.2 + i * 0.07, 90 + (i * 5) % 12, 0.05)
+# ---- the longer look at 1.6: an alarm, a late night, a move to another phone, another try
+r = LN['b6a'] + V['b6a']['d'] * 0.55
+for k, t in enumerate(np.arange(C['remind'] + 0.1, r, 0.5)): knock(t, 2100 if k % 2 else 1700, 0.1)
+for k, t in enumerate(np.arange(r, C['late'] - 0.05, 0.075)): ding(t, 98 if k % 2 else 95, 0.03 if t < END['b6a'] else 0.06)
+ding(r + 0.05, 84, 0.1); ding(r + 0.15, 88, 0.1)
+x = tt(C['backup'] - C['late']); put(sfx, lp(np.sin(2 * np.pi * 4300 * x) * (np.sin(2 * np.pi * 27 * x) > 0) * (np.sin(2 * np.pi * 0.83 * x) > 0.1), 6000), C['late'], 0.014, 0.4)
+ding(LN['b6b'] + V['b6b']['d'] * 0.5, 84, 0.07); d = 0.9; put(sfx, bp(noise(d), 400, 1500) * np.hanning(int(d * SR)) ** 1.4, END['b6b'] - 0.1, 0.12)
+swish(LN['b6c'] + 0.15, 1.2, 300, 2200, 0.25); thump(LN['b6c'] + 1.45, 0.6, 110, 0.18); [ding(LN['b6c'] + 1.5 + k * 0.07, m, 0.06) for k, m in enumerate((84, 88, 91))]
+P = LN['b6d'] + V['b6d']['d'] * 0.62; click(P, True, 0.4); ding(P + 0.38, 88, 0.09); ding(P + 0.47, 91, 0.09)
+# ---- and at 1.6.1: taps that hit nothing, then one that does; a game played right through her
+M = LN['b7a'] + V['b7a']['d'] * 0.55; t = C['gap'] + 0.05
+for k in range(1, 9):
+    if C['gap'] + k * np.pi / 5 < M: put(sfx, lp(sq(170, 120, 0.12), 900) * np.exp(-tt(0.12) * 20), C['gap'] + k * np.pi / 5, 0.16)
+swish(M, 0.35, 1500, 7000, 0.25); click(M + 0.75, True, 0.45); [ding(M + 0.8 + k * 0.06, 90 + (k * 5) % 12, 0.05) for k in range(6)]; click(LN['b7b'] + 0.87, True, 0.45)
+A = [[69, 72, 76, 72], [65, 69, 72, 69], [67, 71, 74, 71], [64, 68, 71, 76]]; h = B / 4
+for i in range(int((C['p170'] - C['play']) / h)): m = A[i // 8 % 4][i % 4]; put(music, sq(midi(m), midi(m), h * 0.8, 0.25) * np.exp(-tt(h * 0.8) * 9), C['play'] + i * h, 0.075, 0.1, C['p170']); i % 2 or put(music, sq(midi(A[i // 8 % 4][0] - 24), midi(A[i // 8 % 4][0] - 24), h * 1.4), C['play'] + i * h, 0.06, 0, C['p170'])
+for i in range(4):
+    t = C['play'] + (980 + 700 * i) / 620
+    if t < C['p170'] - 0.1: put(sfx, sq(300, 760, 0.16), t - 0.42, 0.09); put(sfx, np.r_[sq(988, 988, 0.05), sq(1319, 1319, 0.12) * np.exp(-tt(0.12) * 14)], t, 0.07)
 # ---- something falls out of the sky
 d = C['crash'] - C['fall']; put(sfx, sweep(2300, 420, d) * np.linspace(0.25, 1, int(d * SR)), C['fall'], 0.13)
 c = C['crash']; thump(c, 1.3, 48, 0.6); put(sfx, lp(noise(0.9), 2600) * np.exp(-tt(0.9) * 7), c, 0.75); put(sfx, bp(noise(0.12), 1200, 7000) * np.exp(-tt(0.12) * 40), c, 0.7)
@@ -135,7 +154,7 @@ for k in range(2): boing(C['art'] + 0.35 * k)
 tune(C['hop'] + 1.35, C['load'], B, g=0.16)
 for k in range(5): boing(C['load'] + k / 2.4, 0.1)
 for k in range(12): u = k * 0.19; put(sfx, sq(midi(72 + k), midi(72 + k), 0.06) * np.exp(-tt(0.06) * 30), C['load'] + 0.2 + u, 0.05)
-tune(C['end'] + 0.1, LN['e2'] - 0.1, B, g=0.22); boing(C['end'] + 0.05); boing(C['end'] + 0.5)
+tune(C['fixed'] + 0.1, LN['e2'] - 0.1, B, g=0.2); [swish(C['fixed'] + k * 0.15, 0.17, 1100, 4200, 0.2) for k in range(3)]; [(knock(LN['e0a'] + 0.5 + k * 0.2, 2600, 0.3), knock(LN['e0a'] + 0.57 + k * 0.2, 3100, 0.25)) for k in range(2)]; boing(C['end'] + 0.05); boing(C['end'] + 0.5)
 for k, m in enumerate((67, 64, 60, 55)): put(music, pluck(m, 1.8, 0.3, 0.996), LN['e4'] + 0.1 + k * B * 0.9, 0.28, 0, C['black'] + 0.1)
 # ---- the other half
 t = C['close'] + 0.28; knock(t, 620, 0.55); knock(t + 0.2, 760, 0.22); knock(t + 0.38, 900, 0.1)
