@@ -10,4 +10,4 @@
 
 ## 声音
 
-`voice/quantize.py` 把 ZipVoice-Distill 的编码器、解码器和 Vocos 声码器的权重压成 8 位（计算仍用浮点，音色不掉），`voice/pack.py` 连同几秒参考音频打成应用要下载的 `claurie-voice-1.tar.bz2`，放在 GitHub 的 `voices` 发布页。两次打包结果逐字节相同，应用按 SHA-256 核对。
+`voice/quantize.py` 把 ZipVoice-Distill 的编码器、解码器和 Vocos 声码器的权重压成 8 位（计算仍用浮点，音色不掉），`voice/pack.py` 连同几秒参考音频打成应用要下载的 `claurie-voice-1.tar.bz2`，随 1.7.0 的发布一起挂在 GitHub 上。`voice/build.sh` 从公开模型一路做到成品，结果逐字节相同，应用按 SHA-256 核对；发布流程会自动跑它。

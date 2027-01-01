@@ -68,8 +68,8 @@ object VoicePacks {
     const val CLAURIE = "claurie"
     private const val TTS = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
     private const val VOCODER = "https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/"
-    /** Voices made for this app, kept on its own releases page. */
-    private const val OWN = "https://github.com/fsynadxy/claude-/releases/download/voices/"
+    /** Voices made for this app, on the release page of the version that brought them (they stay there). */
+    private const val OWN = "https://github.com/fsynadxy/claude-/releases/download/v1.7.0/"
     private val zhFsts = listOf("phone.fst", "date.fst", "number.fst")
     private const val BAKER_NOTE = "训练数据来自标贝（BZNSYP）开源中文语音库，仅限非商业使用。"
 

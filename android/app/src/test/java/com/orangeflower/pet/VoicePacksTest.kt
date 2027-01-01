@@ -264,7 +264,7 @@ class ChineseReadingTest {
     @Test fun claurieVoiceIsCompleteAndComesFromThisProject() {
         val p = VoicePacks.catalog.first { it.id == VoicePacks.CLAURIE }
         assertEquals(VoiceKind.ZIPVOICE, p.kind)
-        assertTrue(p.downloads.single().url.startsWith("https://github.com/fsynadxy/claude-/releases/download/voices/"))
+        assertTrue(p.downloads.single().url.startsWith("https://github.com/fsynadxy/claude-/releases/download/v1.7.0/"))
         for (f in p.keep) assertEquals(f, VoicePacks.installedName(p, "claurie-voice/$f"))
         assertNull(VoicePacks.installedName(p, "claurie-voice/README.md"))
     }

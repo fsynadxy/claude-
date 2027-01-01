@@ -1,11 +1,9 @@
-"""Packs Claurie's voice for the app: python3 pack.py <dir with encoder/decoder/vocoder.onnx, tokens.txt, lexicon.txt> <reference.wav> <out.tar.bz2>
+"""Packs Claurie's voice for the app: python3 pack.py <dir with encoder/decoder/vocoder.onnx, tokens.txt, lexicon.txt> <out.tar.bz2>
 
-The reference clip is a few seconds of a generated voice (no real person). The archive is the same byte for byte
-every time, because the app checks it against a fixed SHA-256.
+reference.wav next to this file is a few seconds of a generated voice (no real person), 24 kHz mono. The archive comes
+out the same byte for byte every time, because the app checks it against a fixed SHA-256 (see VoicePacks.kt).
 """
-import bz2, hashlib, io, os, sys, tarfile, wave
-import numpy as np
-import soundfile as sf
+import bz2, hashlib, io, os, sys, tarfile
 
 TEXT = "我在听啊。你刚才说，最后一块橘子蛋糕留给我。"
 NOTE = """Claurie 的声音（Clau娘 桌宠用）
@@ -16,14 +14,9 @@ NOTE = """Claurie 的声音（Clau娘 桌宠用）
 - reference.wav：几秒钟由 AI 生成的语音，用来告诉模型她的音色，不是真人录音。
 - 合成出来的都是 AI 语音，公开使用时请注明。
 """
-src, ref, out = sys.argv[1:4]
-x, r = sf.read(ref, dtype="float32"); x = x.mean(1) if x.ndim > 1 else x
-n = int(len(x) * 24000 / r); X = np.fft.rfft(x); y = np.fft.irfft(X[: n // 2 + 1], n) * n / len(x)
-y *= 0.1 / np.sqrt((y ** 2).mean())
-w = io.BytesIO()
-with wave.open(w, "wb") as f: f.setnchannels(1); f.setsampwidth(2); f.setframerate(24000); f.writeframes((np.clip(y, -1, 1) * 32767).astype("<i2").tobytes())
+src, out = sys.argv[1:3]
 files = {k: open(os.path.join(src, k), "rb").read() for k in ("encoder.onnx", "decoder.onnx", "vocoder.onnx", "tokens.txt", "lexicon.txt")}
-files.update({"reference.wav": w.getvalue(), "reference.txt": TEXT.encode(), "README.md": NOTE.encode()})
+files.update({"reference.wav": open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "reference.wav"), "rb").read(), "reference.txt": TEXT.encode(), "README.md": NOTE.encode()})
 t = io.BytesIO()
 with tarfile.open(fileobj=t, mode="w", format=tarfile.USTAR_FORMAT) as tar:
     for k in sorted(files):

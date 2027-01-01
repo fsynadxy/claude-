@@ -89,6 +89,17 @@ jobs:
           path: android/dist/*.apk
           if-no-files-found: error
 
+      # Claurie's voice, which the app downloads from the v1.7.0 release page: made from public models with pinned
+      # checksums and refused unless it is byte for byte the file the app expects. [voice] in the commit message
+      # makes it without releasing, to try this step.
+      - uses: actions/setup-python@v5
+        if: steps.ver.outputs.version == '1.7.0'
+        with:
+          python-version: '3.13'
+      - name: Build Claurie's voice
+        if: steps.ver.outputs.version == '1.7.0' && (startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') || contains(github.event.head_commit.message, '[voice]') || inputs.release == true)
+        run: ../desktop-pet/tools/pipeline/claurie/voice/build.sh dist/claurie-voice-1.tar.bz2
+
       # Publish a GitHub Release (direct APK download on a phone) only when asked: the pushed commit
       # message contains [release], a v* tag is pushed, or the workflow is run by hand with "release"
       # ticked (Actions > Build Android APK > Run workflow). The action creates the tag itself.
@@ -102,4 +113,6 @@ jobs:
           make_latest: true
           # what changed (also shown in the app's update reminder); edit before each [release]
           body_path: android/release-notes.md
-          files: android/dist/*.apk
+          files: |
+            android/dist/*.apk
+            android/dist/*.tar.bz2
