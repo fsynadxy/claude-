@@ -1,4 +1,4 @@
-"""Prompts for the third character, Clauelle (cream hoodie, pleated skirt, sneakers)."""
+"""Prompts for the third character, Claurie (cream hoodie, pleated skirt, sneakers)."""
 import importlib.util, os
 _s = importlib.util.spec_from_file_location("jobs2", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "whitedress", "jobs2.py"))
 _j = importlib.util.module_from_spec(_s); _s.loader.exec_module(_j)

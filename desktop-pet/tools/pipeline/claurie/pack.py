@@ -1,4 +1,4 @@
-"""Packs out/ into Clauelle.zip, which the app's look screen imports as a custom look. Run in the work dir after frames3.py."""
+"""Packs out/ into Claurie.zip, which the app's look screen imports as a custom look. Run in the work dir after frames3.py."""
 import io, json, os, zipfile
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
@@ -14,7 +14,7 @@ def webp(name):
     b = io.BytesIO(); Image.open(f'out/{name}.png').save(b, 'WEBP', quality=90, method=6)
     return b.getvalue()
 
-with ThreadPoolExecutor(os.cpu_count()) as ex, zipfile.ZipFile('Clauelle.zip', 'w', zipfile.ZIP_STORED) as z:
-    z.writestr('skin.json', json.dumps({'name': 'Clauelle'}))
+with ThreadPoolExecutor(os.cpu_count()) as ex, zipfile.ZipFile('Claurie.zip', 'w', zipfile.ZIP_STORED) as z:
+    z.writestr('skin.json', json.dumps({'name': 'Claurie'}))
     for name, data in zip(names, ex.map(webp, names)): z.writestr(name + '.webp', data)
-print(sum(counts.values()), 'frames', os.path.getsize('Clauelle.zip') // 1024, 'KB')
+print(sum(counts.values()), 'frames', os.path.getsize('Claurie.zip') // 1024, 'KB')
