@@ -20,7 +20,7 @@ CFG = {
  'poke':   dict(src='poke', grid=(1, 1), cells=[0], anchor='feet', ref=('self', 0, 1.0)),
  'pat':    dict(src='pat4', grid=(2, 2), cells=[0, 1, 2, 3], anchor='feet', ref=('self', 1, 1.0)),
  'read':   dict(src='music4', grid=(2, 2), cells=[0, 1, 2, 3], anchor='feet', ref=('self', 1, 1.0)),
- 'tea':    dict(src='tea4', grid=(2, 2), cells=[0, 1, 2, 3], anchor='feet', ref=('self', 0, 1.0)),
+ 'tea':    dict(src='tea4', grid=(2, 2), cells=[0, 1, 2, 0], anchor='feet', ref=('self', 0, 1.0)),
  'yawn':   dict(src='yawn4', grid=(2, 2), cells=[0, 1, 2, 3], anchor='feet', ref=('self', 0, 1.0)),
  'curtsy': dict(src='curtsy4', grid=(2, 2), cells=[0, 1, 2, 3], anchor='feet', ref=('self', 0, 1.0)),
  'wave':   dict(src='wave4', grid=(2, 2), cells=[0, 1, 2, 3], anchor='feet', ref=('self', 1, 1.0)),
@@ -38,6 +38,20 @@ CFG = {
 }
 ORDER = ['poke', 'read', 'wave'] + [k for k in CFG if k not in ('poke', 'read', 'wave')]
 
+def clear_paper(rgb, fg, a, protect):
+    """Clears slivers of pure white paper left between strands. Her hoodie, skin and shoes are cream, so only
+    the whites of her eyes need protecting; smaller specks are crayon texture."""
+    mn, mx = rgb.min(2), rgb.max(2)
+    lab, n = ndi.label((mn >= 246) & (mx - mn < 9) & (a > 0.05) & ~protect)
+    if not n: return fg, a
+    size = ndi.sum(lab > 0, lab, range(1, n + 1))
+    paper = np.isin(lab, 1 + np.nonzero(size >= 30)[0])
+    zone = ndi.binary_dilation(paper, cut.disk(4)) & ~protect
+    soft = np.where(zone, np.minimum(a, np.clip((255.0 - mn) / 70.0, 0, 1)), a)
+    soft[paper] = 0
+    k = np.maximum(soft, 1e-6)[..., None]
+    return np.where(zone[..., None], np.clip((rgb - (1 - k) * 255.0) / k, 0, 255), fg), soft
+
 def load_cells(name, cfg):
     rgb = np.array(Image.open(f'raw/{cfg["src"]}.png').convert('RGB')).astype(np.float64)
     fg, a = cut.cutout(rgb)
@@ -50,7 +64,17 @@ def load_cells(name, cfg):
         y0, y1, x0, x1 = sl[0].start, sl[0].stop, sl[1].start, sl[1].stop
         h, w = y1 - y0, x1 - x0
         protect[y0 + int(h * 0.17): y0 + int(h * 0.38), x0 + int(w * 0.33): x0 + int(w * 0.67)] = True
+    if name == 'fall':      # her face sits lower here: the hair flies up above it
+        protect[:] = False
+        for cid, size, sl in comps0:
+            y0, x0 = sl[0].start, sl[1].start; h, w = sl[0].stop - y0, sl[1].stop - x0
+            protect[y0 + int(h * 0.32): y0 + int(h * 0.52), x0 + int(w * 0.25): x0 + int(w * 0.75)] = True
     fg, a = cut.cutout(rgb, protect=protect)
+    face = protect.copy()    # a wider face zone here: sitting and dangling poses have it lower or wider
+    for cid, size, sl in comps0:
+        y0, x0 = sl[0].start, sl[1].start; h, w = sl[0].stop - y0, sl[1].stop - x0
+        if name not in ('walk', 'climb'): face[y0 + int(h * 0.17): y0 + int(h * 0.52), x0 + int(w * 0.24): x0 + int(w * 0.72)] = True
+    fg, a = clear_paper(rgb, fg, a, face)
     lab, comps = cut.components(a, min_px=int(H * W * 0.00004))
     cells = {i: np.zeros((H, W), bool) for i in range(c * r)}
     for cid, size, s in comps:
@@ -60,6 +84,9 @@ def load_cells(name, cfg):
     out = []
     for idx in cfg['cells']:
         m = cells[idx]
+        if name not in ('fall',):        # one connected figure per cell: loose marks (a sigh puff, stray strokes) are dropped
+            l2, n2 = ndi.label(ndi.binary_dilation(m, iterations=2))
+            if n2 > 1: m = m & (l2 == 1 + np.argmax(ndi.sum(m, l2, range(1, n2 + 1))))
         x0c = (idx % c) * W / c
         ys, xs = np.where(m)
         bb = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)
