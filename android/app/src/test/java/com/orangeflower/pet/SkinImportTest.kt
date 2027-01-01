@@ -100,6 +100,20 @@ class SkinImportTest {
         }
     }
 
+    /** Three people, three shades of orange: Claude light, Claudette towards coral, Claurie the deepest. */
+    @Test fun theThreeOfThemHaveTheirOwnHairColour() {
+        fun hair(look: String): Triple<Int, Int, Int> {
+            val b = android.graphics.BitmapFactory.decodeStream(app.assets.open("skins/$look/idle_01.webp"))
+            val px = (285 until 305).flatMap { x -> (165 until 185).map { y -> b.getPixel(x, y) } }
+            fun mid(shift: Int) = px.map { (it ushr shift) and 255 }.sorted()[px.size / 2]
+            return Triple(mid(16), mid(8), mid(0))
+        }
+        val (claude, claudette, claurie) = listOf("claude", "claudette", "claurie").map { hair(it) }
+        assertTrue("$claude $claudette", claude.second - claudette.second > 12)
+        assertTrue("$claude $claurie", claude.second - claurie.second > 15 && claude.third - claurie.third > 20)
+        assertTrue("$claudette $claurie", claudette.third - claurie.third > 12)
+    }
+
     /** The first drawings are cut out of white paper: none of it may be left between strands of hair, and her feet stay solid. */
     @Test fun theOldDrawingsHaveNoPaperLeftInThem() {
         fun alpha(path: String, x: Int, y: Int) = android.graphics.BitmapFactory.decodeStream(app.assets.open(path)).getPixel(x, y) ushr 24

@@ -138,3 +138,8 @@ python3 tools/compose.py   # 统一画布，输出白底、透明、贴纸三个
 - 旧版 Claudette 从原图重新抠了一遍（`tools/pipeline/whitedress/paper.py`）：以前只看白块外圈 4 像素够不够深，发丝边的过渡色把比例拉低，头发圈里的纸就漏掉了；现在看外圈是不是棕线或橙发（裙子和皮肤外圈是粉的）。
 - `wave4` 原图上排的脚被格子边切断，抠出来是空的；`frames2.py` 里的 `mend_feet` 用下排的脚补上。
 - 旧版 Claude 头发缝里 23 处小白点用 `tools/pipeline/pockets.py` 直接在成品上清掉。
+
+## 1.7.0.2
+- 新版画风三个人发色分开：作者给了 Claudette、Claurie 的新底图（`generated/*/base-1.7.0.2.png`），`tools/pipeline/haircolor.py` 从新旧两张底图学出每种深浅的发色怎么变，再套到全部 72 张上；发饰花、眼睛、皮肤、衣服不动。原来的分格原图（`generated/*/…jpg`）还是旧发色，重新抠图后要再跑一遍。
+- Claurie 去掉泪痣：大部分由 `haircolor.py --moles` 找到，剩下的和另一只眼角那颗小的写在 `claurie/last_dots.py`；`claurie/fly_eye.py` 修好举手时发白的右眼。顺序：`fly_eye.py` → `haircolor.py --moles --stripes` → `last_dots.py`。
+- `tools/pipeline/lineart.py`：从底图提取纯线稿，成品在 `generated/lineart/`。

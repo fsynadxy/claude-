@@ -98,5 +98,6 @@ if __name__ == '__main__':
     old, _ = load(sys.argv[1]); new, _ = load(sys.argv[2]); src, out = sys.argv[3:5]; dots = '--moles' in sys.argv; stripes = '--stripes' in sys.argv; os.makedirs(out, exist_ok=True)
     F = sorted(f for f in glob.glob(src + '/*.png') if not f.endswith('_full.png')); size = round(Image.open(F[0]).height * 0.8)
     m, _, _ = hair(old, np.full(old.shape[:2], 255.0), HEIGHT, old, stripes); T = learn(old, new, m)
-    with ProcessPoolExecutor(4) as e: R = list(e.map(_one, [(f, out, size, old, T, stripes, dots) for f in F]))
+    # walking and climbing are drawn from the side, where the dots sit elsewhere
+    with ProcessPoolExecutor(4) as e: R = list(e.map(_one, [(f, out, size, old, T, stripes, dots and not os.path.basename(f).startswith(('walk', 'climb'))) for f in F]))
     print(len(R), 'frames, hair share', min(r[1] for r in R), '-', max(r[1] for r in R), '| moles removed on', sum(r[2] for r in R), '| not found on', [r[0] for r in R if not r[2]] if dots else '')
