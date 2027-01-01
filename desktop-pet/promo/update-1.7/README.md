@@ -15,6 +15,6 @@
 python3 build_timeline.py && python3 mix.py
 python3 serve_utf8.py ..                 # 从上一级目录提供页面，因为用到了 ../claurie/crayon.js
 node export.js out.mp4 4                 # 分 4 段并行渲染，再接上声音
-ffmpeg -i out.mp4 -c:v libx264 -preset medium -crf 26 -tune animation -c:a copy -movflags +faststart 成片.mp4   # 直接导出的有 145 MB，压到 44 MB
+ffmpeg -i out.mp4 -c:v libx264 -preset medium -crf 26 -tune animation -c:a copy -movflags +faststart 成片.mp4   # 直接导出的有 198 MB，压到 59 MB
 node stills.js 输出目录 12.5 40 93.5       # 只看某几秒的画面
 ```
