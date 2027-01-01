@@ -21,4 +21,4 @@ node stills.js 输出目录 12.5 40 93.5       # 只看某几秒的画面
 
 ## 封面
 
-`cover/Clau娘更新短片-封面.png`（1920×1080）：底图由 Krea2 生成（AI 绘图），Claude 和 Claudette 的发色后来校了一下，标题用钟齐志莽行书另外写上去。`审问-无字.jpg` 是没有标题的底图（1280×720），`ref-*.jpg` 是出图时给的参考。
+`cover/Clau娘更新短片-封面.png`（1920×1080）：用片子自己的画法和三个人的动作图搭的，由 `film.html` 里的 `cover()` 画出来。开着 `serve_utf8.py` 时运行 `node cover.js 输出.png` 可以重新导出。

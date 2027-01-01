@@ -453,7 +453,19 @@ p { margin: 8px 12px; }
     }
     scenes[now](t, u); say(t); if (under) under();
   }
-  window.__promo = { duration: TL.duration, render, cuts: C };
+  // the cover: the interrogation once more, in daylight colours and with everybody in her new drawing
+  const SUNNY = layer((g) => { fill(g, R(0, 0, W, H), "#FBE6C2"); scribble(g, R(0, 0, W, H), "#F6D8A6", 84, 34, -0.45, 0.45); fill(g, R(0, 860, W, 260), "#E9B27A"); scribble(g, R(0, 860, W, 260), "#F0C08D", 44, 14, 0.04, 0.45); line(g, [[0, 860], [W, 856]], 10); for (const y of [930, 1010]) line(g, [[0, y], [W, y - 4]], 4, "#C98D57"); }, W, H, 91);
+  function cover() {
+    T = TL.duration; now = "cover"; under = null; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; seed(7); ctx.drawImage(SUNNY, 0, 0); const X = 1262;
+    ctx.save(); ctx.globalAlpha = 0.75; ctx.fillStyle = "#FFF9E2"; ctx.beginPath(); ctx.moveTo(X - 120, 150); ctx.lineTo(X + 120, 150); ctx.lineTo(X + 470, 960); ctx.lineTo(X - 470, 960); ctx.fill(); ctx.beginPath(); ctx.ellipse(X, 960, 470, 78, 0, 0, 7); ctx.fill(); ctx.restore();
+    at(ctx, X, -38, (g) => g.drawImage(LAMP, -150, 0), 0, 1.05);
+    for (const [x, rx] of [[815, 185], [1700, 170], [X, 285]]) { ctx.save(); ctx.globalAlpha = 0.2; ctx.fillStyle = "#7A3E1C"; ctx.beginPath(); ctx.ellipse(x, x === X ? 1018 : 966, rx, 26, 0, 0, 7); ctx.fill(); ctx.restore(); }
+    put("c", "angry", 0, 815, 965, 0.67, { rot: 0.02 }); put("d", "angry", 0, 1700, 965, 0.67, { rot: -0.02 }); roll(0, X, 1020, 0.81, { face: ["idle", 0], tilt: 0.05 }); anger(1556, 268, 44, 0.1);
+    at(ctx, 985, 1020, (g) => g.drawImage(PLATEL, -560, -260), -0.02, 0.42);
+    write("Clau娘", 292, 226, 158, { col: ORANGE, edge: "#FFF8EA", rot: -3, id: 101 }); write("更新", 290, 462, 256, { col: "#5A2C14", edge: "#FFF8EA", rot: -2, id: 102 }); write("说明（", 300, 706, 228, { col: "#5A2C14", edge: "#FFF8EA", rot: -2, id: 103 });
+    const w = layout("1.5.1 到 1.7.0", 104).w; obj(ctx, R(290 - w / 2 - 34, 796, w + 68, 140, 34), "#D9653B", 9); write("1.5.1 到 1.7.0", 290, 902, 104, { col: "#FFF8EA", id: 104 });
+  }
+  window.__promo = { duration: TL.duration, render, cuts: C, cover };
   window.__ready = true;
   if (!exportMode) { const a = new Audio("audio/mix.m4a"); cv.onclick = () => (a.paused ? a.play() : a.pause()); const loop = () => { render(Math.min(a.currentTime, TL.duration - 0.01)); requestAnimationFrame(loop); }; loop(); }
 })();
