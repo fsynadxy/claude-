@@ -30,6 +30,7 @@ p { margin: 8px 12px; }
   await Promise.all(Object.entries(N).flatMap(([a, n]) => Array.from({ length: n }, (_, i) => new Promise((ok, no) => {
     const im = new Image(); im.onload = ok; im.onerror = () => no(new Error(a + i)); im.src = `assets/${a}_${String(i + 1).padStart(2, "0")}.webp`; img[a + "#" + i] = im;
   }))));
+  const LINES = ["claude", "claudette", "claurie"].map((n) => { const im = new Image(); im.src = `assets/line_${n}.webp`; return im; }); await Promise.all(LINES.map((im) => im.decode()));
   await document.fonts.load('80px "F"', "更新（）"); await document.fonts.ready;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), prog = (t, a, b) => clamp((t - a) / (b - a), 0, 1), lerp = (a, b, k) => a + (b - a) * k;
@@ -329,7 +330,7 @@ p { margin: 8px 12px; }
     art(t, u) { ctx.drawImage(GREEN, 0, 0); at(ctx, 860, 480 + 20 * Math.sin(t * 1.2) * 0, (g) => g.drawImage(EASEL, -280, -400), -0.02); const k = prog(u, 0, 0.7), h = k < 1 ? hopAt(k * 2) : { dy: 0, sx: 1, sy: 1 }; roll(t, lerp(1900, 1420, k), 900 + h.dy, 0.68, { ...h, tilt: -0.04 }); },
     load(t, u) {
       ctx.drawImage(WARM, 0, 0); const p = Math.min(0.99, out(prog(u, 0.2, 2.6)) * 0.99), x0 = 300, w = 1320; seed(3); obj(ctx, R(x0, 700, w, 110, 50), "#FFF8EA", 9); fill(ctx, R(x0 + 14, 714, Math.max(60, (w - 28) * p), 82, 40), "#E98A4A"); line(ctx, R(x0, 700, w, 110, 50), 9, INK, true);
-      write("Claurie的声音", 960, 250, 150, { col: INK, t: 0, id: 9 }); write(`${Math.round(157 * p)} / 157 MB`, 960, 900, 92, { col: INK, t: 0, track: 1 }); const h = p < 0.97 ? hopAt(u * 2.4) : { dy: 0, sx: 1, sy: 1 }; roll(t, x0 + 30 + (w - 60) * p, 706 + h.dy * 0.6, 0.5, h);
+      write("Claurie的声音", 700, 905, 100, { col: INK, t: 0, id: 9 }); write(`${Math.round(157 * p)} / 157 MB`, 1290, 905, 92, { col: INK, t: 0, track: 1 }); const h = p < 0.97 ? hopAt(u * 2.4) : { dy: 0, sx: 1, sy: 1 }; roll(t, x0 + 30 + (w - 60) * p, 706 + h.dy * 0.6, 0.5, h);
     },
     fixed(t, u) { ctx.drawImage(STAGE, 0, 0); mended(t, VOICES); stand("c", t, LX, FY, SZ); stand("d", t, RX, FY, SZ); },
     long(t, u) { // one long sentence, read piece by piece
@@ -342,7 +343,15 @@ p { margin: 8px 12px; }
       if (sl) for (let i = 0; i < 3; i++) { const q = (t - V.e4.t - V.e4.d) * 0.8 - i * 0.3; if (q > 0) write("z", 1100 + i * 50 + q * 20, 590 - i * 60 - q * 30, 90 + i * 26, { col: CREAM, edge: "#2F2A33", t, rot: 8 }); }
       const d = prog(t, C.black - 0.4, C.black); if (d) { ctx.fillStyle = `rgba(20,16,26,${d})`; ctx.fillRect(0, 0, W, H); }
     },
-    black(t, u) { fin(t, u); }, close(t, u) { fin(t, u + C.close - C.black, u); },
+    black(t, u) { fin(t, u); }, close(t, u) { fin(t, u + C.close - C.black, u); veil(prog(t, C.v1701 - 0.3, C.v1701)); },
+    v1701(t, u) { notes(t, u, "1.7.0.1", ["旧版Claudette重新抠了图，白底没了", "她挥手的时候终于有脚了", "旧版Claude头发里的白点也清了"]);
+      const a = prog(u, 0.5, 0.9); put("od", "wave", u < 1.2 ? 0 : [0, 1, 2, 3, 2, 1][Math.floor(u * 5) % 6], 1560, 990, 0.8, { alpha: a }); const k = prog(u, 1.7, 2.3); if (k > 0) { seed(5); line(ctx, E(1560, 940, 150, 72, -110, -110 + 380 * k), 11, "#F6C84E"); } veil(1 - prog(u, 0, 0.3)); veil(prog(t, C.v1702 - 0.3, C.v1702)); },
+    v1702(t, u) { notes(t, u, "1.7.0.2", ["三个人的发色分开了", "Claudette偏红，Claurie更橙", "Claurie没有泪痣了", "她举手时右眼也亮了"]);
+      [["c", 1225], ["d", 1480], ["r", 1735]].forEach(([w, x], i) => { const k = prog(u, 0.5 + i * 0.35, 0.8 + i * 0.35); if (k > 0) { const [f, n] = face(w, t); put(w, f, n, x, 905, 0.46 * back(k), { alpha: k }); obj(ctx, E(x, 985, 34 * back(k)), ["#F99A5E", "#F98459", "#F98040"][i], 7, "#F6EBD3"); } }); veil(1 - prog(u, 0, 0.3)); veil(prog(t, C.lines - 0.3, C.lines)); },
+    lines(t, u) { // drawn from the flower outwards, one after the other
+      ctx.fillStyle = "#1E1A26"; ctx.fillRect(0, 0, W, H); const z = 0.615;
+      ["line_claude", "line_claudette", "line_claurie"].forEach((n, i) => { const k = prog(u, 0.25 + i * 0.55, 2.0 + i * 0.55), x = 350 + i * 610 - 512 * z, y = 6, r = 1250 * k * z; if (k <= 0) return; ctx.save(); ctx.beginPath(); const cx = x + 642 * z, cy = y + 287 * z; for (let a = 0; a <= 72; a++) { const q = a * 5 * Math.PI / 180, R0 = r * (1 + 0.07 * Math.sin(a * 1.7 + i) + 0.04 * Math.sin(a * 3.1)); ctx.lineTo(cx + Math.cos(q) * R0, cy + Math.sin(q) * R0); } ctx.clip(); ctx.drawImage(LINES[i], x, y, 1024 * z, 1536 * z); ctx.restore(); write(["Claude", "Claudette", "Claurie"][i], 350 + i * 610, 1020, 92, { col: "#F2A65A", t: 0, id: 70 + i, shown: Math.ceil(prog(u, 1.7 + i * 0.55, 2.2 + i * 0.55) * 9) }); });
+      veil(prog(t, TL.duration - 0.9, TL.duration - 0.1)); },
   };
   // ------------------------------------------------------------ the wardrobe: old drawings go in, new ones come out (and the other way round)
   const HOME = layer((g) => { fill(g, R(0, 0, W, 880), "#F1D9C0"); scribble(g, R(0, 0, W, 880), "#E8C9A8", 60, 22, -0.45, 0.4); fill(g, R(0, 862, W, 240), "#C08A5E"); scribble(g, R(0, 862, W, 240), "#CF9B6E", 40, 12, 0.04, 0.4); for (const y of [930, 1006]) line(g, [[0, y], [W, y - 3]], 4, "#96683F"); line(g, [[0, 862], [W, 860]], 9); obj(g, E(960, 985, 760, 74), "#7FA08F", 8); line(g, E(960, 985, 700, 58), 5, "#DCE7D6", true);
@@ -430,6 +439,8 @@ p { margin: 8px 12px; }
     write("Claude", 920, 330, 150, { col: INK, t: 0, id: 6 }); write("用旧版画风", 920, 490, 100, { col: "#8A5A3E", t: 0, id: 4 }); toggle(880, 640, kk, 1.4); const w = kk ? "oc" : "c", mad = m > 0.6; put(w, mad ? "angry" : m ? "poke" : "idle", 0, 1400 + (m && !last ? (f < 0.5 ? 5 : -5) : 0), 840, 0.62); if (mad) anger(1590, 250, 46, t);
     put("d", last ? "happy" : "wave", last ? Math.floor(t * 7) : m ? 1 + (n % 2) : 0, 330 + (m && !last ? 60 : 0), 930 - (m && !last ? Math.sin(f * Math.PI) * 34 : 0), 0.66); if (m && !last && f < 0.4) rays(880, 640, 130, 176, 9, t, "#E4472B", 8);
   }
+  const veil = (k) => { if (k > 0) { ctx.fillStyle = `rgba(30,26,38,${k})`; ctx.fillRect(0, 0, W, H); } };
+  function notes(t, u, name, L) { ctx.fillStyle = "#1E1A26"; ctx.fillRect(0, 0, W, H); write(name, 140, 300, 190, { align: "left", col: ORANGE, t, id: 63, track: 1 }); L.forEach((s, i) => write(s, 150, 480 + i * 138, 84, { align: "left", col: "#F6EBD3", t, id: 64 + i, shown: Math.ceil(prog(u, 0.5 + i * 0.75, 1.1 + i * 0.75) * s.length) })); }
   function fin(t, u, v) { // her bracket finally gets its other half
     ctx.fillStyle = "#1E1A26"; ctx.fillRect(0, 0, W, H); const s = 190, txt = "（Clau娘 1.7.0", w = layout(txt, s).w, x0 = 960 - w / 2 - 30; write(txt, x0, 540, s, { align: "left", col: "#F6EBD3", t, id: 60, shown: Math.ceil(prog(u, 0.2, 0.9) * 14) });
     if (v !== undefined) { const k = prog(v, 0, 0.28), b = k < 1 ? 0 : Math.abs(Math.sin((v - 0.28) * 16)) * 46 * Math.exp(-(v - 0.28) * 7), c = layout("）", s).w; at(ctx, x0 + w + 60, 480 - (1 - k * k) * 700 - b, (g) => { g.font = `${s * 1.1}px "F"`; g.fillStyle = ORANGE; g.fillText("）", -c * 0.35, s * 0.34); }, k < 1 ? 0.6 * (1 - k) : Math.sin((v - 0.28) * 12) * 0.16 * Math.exp(-(v - 0.28) * 4)); }
@@ -439,7 +450,7 @@ p { margin: 8px 12px; }
   function render(t) {
     now = sceneAt(t); T = t; under = null; const u = t - (C[now] || 0);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; seed(Math.floor(t * 6) + 1);
-    if (!["title", "black", "close", "card"].includes(now)) {
+    if (!["title", "black", "close", "card", "v1701", "v1702", "lines"].includes(now)) {
       const z = 1.012; let sx = Math.sin(t * 0.9) * 4, sy = Math.cos(t * 1.1) * 3; if (now === "crash") { const a = 34 * Math.exp(-u * 5); sx += Math.sin(t * 90) * a; sy += Math.cos(t * 77) * a; }
       ctx.translate(960 + sx, 540 + sy); ctx.rotate(Math.sin(t * 0.7) * 0.0012); ctx.scale(z, z); ctx.translate(-960, -540);
     }
