@@ -21,6 +21,19 @@ def composite(name, ellipses, marks_dy=None):
     soft = ndi.gaussian_filter(m, 3)[..., None]
     out = base.copy(); out[..., :3] = base[..., :3] * (1 - soft) + al * soft
     if marks_dy is not None:
+        # a thin pale halo the edit may leave where lashes cross the hair: take the nearest hair or line colour instead
+        light = out[..., :3].min(2) > 200; disk = np.hypot(*np.mgrid[-4:5, -4:5]) <= 4.3
+        halo = light & ~ndi.binary_dilation(ndi.binary_opening(light, disk), iterations=1) & (m > 0) & ((xx < 396) | (xx > 600))
+        thick = ndi.binary_dilation(ndi.binary_opening(light, disk), iterations=1); halo = ndi.binary_dilation(halo, iterations=3) & (out[..., :3].min(2) > 105) & (np.ptp(out[..., :3], axis=2) < 95) & ~thick
+        near = ndi.distance_transform_edt(halo | light | (out[..., :3].min(2) > 135), return_distances=False, return_indices=True)
+        out[halo, :3] = out[near[0][halo], near[1][halo], :3]
+        # marks the edit kept (sometimes only one of them, sometimes moved) go first
+        box = np.s_[518:552, 396:436]; d, k = ndi.label(out[box][..., :3].max(2) < 150)
+        for q in range(1, k + 1):
+            g = d == q
+            if g.sum() < 160 and not (g[0].any() or g[:, 0].any() or g[:, -1].any()):
+                g = ndi.binary_dilation(g, iterations=3); skin = np.median(out[box][..., :3][(out[box][..., :3].min(2) > 200)], axis=0); v = out[box]; v[g, :3] = skin; out[box] = v
+    if marks_dy is not None:
         for cx, cy in MARKS:
             r = 7
             dot = ref[cy - r:cy + r + 1, cx - r:cx + r + 1].astype(np.float64)

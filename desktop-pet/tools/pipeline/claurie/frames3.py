@@ -19,7 +19,7 @@ CFG = {
  'sleep':  dict(src='sleep', grid=(2, 1), cells=[0, 1], anchor='feet', ref=('fixed', F.get('sleep', 0.45))),
  'poke':   dict(src='poke', grid=(1, 1), cells=[0], anchor='feet', ref=('self', 0, 1.0)),
  'pat':    dict(src='pat4', grid=(2, 2), cells=[0, 1, 2, 3], anchor='feet', ref=('self', 1, 1.0)),
- 'read':   dict(src='music4' if os.path.exists('raw/music4.png') else 'twirl4', grid=(2, 2), cells=[0, 1, 2, 3], anchor='feet', ref=('self', 1, 1.0)),
+ 'read':   dict(src=next(n for n in ('music4', 'read4', 'twirl4') if os.path.exists(f'raw/{n}.png')), grid=(2, 2), cells=[0, 1, 2, 3], anchor='feet', ref=('self', 1, 1.0)),
  'tea':    dict(src='tea4', grid=(2, 2), cells=[0, 1, 2, 0], anchor='feet', ref=('self', 0, 1.0)),
  'yawn':   dict(src='yawn4', grid=(2, 2), cells=[0, 1, 2, 3], anchor='feet', ref=('self', 0, 1.0)),
  'curtsy': dict(src='curtsy4', grid=(2, 2), cells=[0, 1, 2, 3], anchor='feet', ref=('self', 0, 1.0)),
@@ -73,7 +73,7 @@ def load_cells(name, cfg):
     face = protect.copy()    # a wider face zone here: sitting and dangling poses have it lower or wider
     for cid, size, sl in comps0:
         y0, x0 = sl[0].start, sl[1].start; h, w = sl[0].stop - y0, sl[1].stop - x0
-        if name not in ('walk', 'climb'): face[y0 + int(h * 0.17): y0 + int(h * 0.52), x0 + int(w * 0.24): x0 + int(w * 0.72)] = True
+        if name not in ('walk', 'climb'): face[y0 + int(h * 0.17): y0 + int(h * 0.52), x0 + int(w * (0.38 if name == 'fly' else 0.24)): x0 + int(w * (0.62 if name == 'fly' else 0.72))] = True
     fg, a = clear_paper(rgb, fg, a, face)
     lab, comps = cut.components(a, min_px=int(H * W * 0.00004))
     cells = {i: np.zeros((H, W), bool) for i in range(c * r)}
