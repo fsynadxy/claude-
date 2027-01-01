@@ -33,6 +33,8 @@ class Skin(
     val book: Boolean,
     /** Full illustration in assets, shown from the look screen. */
     val art: String? = null,
+    /** Asset folder of the earlier drawing of this look, when it was redrawn (see [Skins.setClassic]). */
+    val classicDir: String? = null,
 ) {
     val builtin get() = assetDir != null
 
@@ -62,15 +64,28 @@ object Skins {
     )
     private val animNames = ANIMS.map { it.first }.toSet()
 
-    private val builtins = listOf(
+    private val redrawn = listOf(
         Skin(DEFAULT, "Clau娘", "原版：抱着书、穿黑色束腰长裙的 Clau娘。", "pet", null, book = true, art = "art/clau.webp"),
-        Skin(CLAUDETTE, "Claudette", "穿着轻飘飘的白色荷叶边长裙、光着脚的 Claudette。", "skins/whitedress", null, book = false, art = "art/claudette.webp"),
+        Skin(CLAUDETTE, "Claudette", "穿着轻飘飘的白色荷叶边长裙、光着脚的 Claudette。", "skins/claudette", null, book = false,
+            art = "art/claudette.webp", classicDir = "skins/whitedress"),
     )
 
     private fun prefs(c: Context) = c.getSharedPreferences("pet", Context.MODE_PRIVATE)
     private fun root(c: Context) = File(c.filesDir, "skins")
 
-    fun all(c: Context): List<Skin> = builtins + custom(c)
+    /** The looks that ship with the app, each in the drawing that was chosen for it. */
+    private fun builtins(c: Context): List<Skin> = redrawn.map { s ->
+        if (isClassic(c, s)) Skin(s.id, s.name, s.blurb, s.classicDir, null, s.book, s.art, s.classicDir) else s
+    }
+
+    /**
+     * Whether [skin] is shown in its earlier drawing. Both drawings are the same look: they share the id,
+     * so her card, voice and chats stay the same whichever one is on.
+     */
+    fun isClassic(c: Context, skin: Skin) = skin.classicDir != null && prefs(c).getBoolean("classic_${skin.id}", false)
+    fun setClassic(c: Context, skin: Skin, on: Boolean) = prefs(c).edit().putBoolean("classic_${skin.id}", on).apply()
+
+    fun all(c: Context): List<Skin> = builtins(c) + custom(c)
 
     fun custom(c: Context): List<Skin> {
         val dirs = root(c).listFiles()?.filter { it.isDirectory && File(it, "manifest.json").exists() } ?: return emptyList()
@@ -83,7 +98,7 @@ object Skins {
 
     fun find(c: Context, id: String?) = all(c).firstOrNull { it.id == id }
 
-    fun active(c: Context): Skin = find(c, prefs(c).getString("skin", DEFAULT)) ?: builtins[0]
+    fun active(c: Context): Skin = find(c, prefs(c).getString("skin", DEFAULT)) ?: builtins(c)[0]
     fun setActive(c: Context, id: String) = prefs(c).edit().putString("skin", id).apply()
 
     fun delete(c: Context, skin: Skin) {

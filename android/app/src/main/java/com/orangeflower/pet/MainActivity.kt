@@ -777,8 +777,9 @@ class MainActivity : Activity() {
         cardLabel.text = "当前角色：${CardStore.active(this).name}"
         val skin = Skins.active(this)
         skinLabel.text = "现在的样子：${skin.name}"
-        if (shownSkin != skin.id) {
-            shownSkin = skin.id
+        val drawing = skin.assetDir ?: skin.id      // a look can have an old and a new drawing
+        if (shownSkin != drawing) {
+            shownSkin = drawing
             skin.frameStream(this, "idle_01")?.use { portrait.setImageBitmap(BitmapFactory.decodeStream(it)) }
         }
         showVoice()

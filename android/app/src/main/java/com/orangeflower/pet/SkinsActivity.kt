@@ -159,9 +159,25 @@ class SkinsActivity : Activity() {
                 buttons.addView(outlineButton("删除") { confirmDelete(skin) }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(34)))
             }
             if (buttons.childCount > 0) col.addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+            if (skin.classicDir != null) col.addView(Switch(this).apply {
+                text = "用旧版画风"
+                textSize = 13f
+                setTextColor(muted)
+                isChecked = Skins.isClassic(this@SkinsActivity, skin)
+                setOnCheckedChangeListener { _, on -> setClassic(skin, on) }
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
             card.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             list.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
         }
+    }
+
+    /** Old or new drawing of the same look; she changes on screen right away if it is the one in use. */
+    private fun setClassic(skin: Skin, on: Boolean) {
+        Skins.setClassic(this, skin, on)
+        if (PetService.running && Skins.active(this).id == skin.id) {
+            startService(Intent(this, PetService::class.java).setAction(PetService.ACTION_SKIN))
+        }
+        main.post { if (!isDestroyed) render() }   // after the switch has finished its own touch handling
     }
 
     private fun use(skin: Skin) {
@@ -286,9 +302,10 @@ class SkinsActivity : Activity() {
         }
     }
 
-    private fun runExport(skin: Skin, uri: Uri) {
+    private fun runExport(chosen: Skin, uri: Uri) {
         status.text = "正在导出……"
         val app = applicationContext
+        val skin = Skins.find(app, chosen.id) ?: chosen     // in the drawing that is switched on now
         thread(name = "skin-export") {
             val result = runCatching {
                 val counts = Skins.counts(app, skin)

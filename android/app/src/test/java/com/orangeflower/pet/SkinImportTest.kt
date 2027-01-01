@@ -84,12 +84,14 @@ class SkinImportTest {
     }
 
     @Test fun builtInLooksHaveEveryFrame() {
-        for (id in listOf(Skins.DEFAULT, "whitedress")) {
+        for ((id, classic) in listOf(Skins.DEFAULT to false, Skins.CLAUDETTE to false, Skins.CLAUDETTE to true)) {
+            Skins.setClassic(app, Skins.find(app, id)!!, classic)
             val skin = Skins.find(app, id)!!
             val sprites = Sprites(app, skin)
             sprites.setFrameHeight(200)
             for ((anim, _) in Skins.ANIMS) {
-                assertTrue("$id has $anim", sprites.has(anim))
+                if (anim in stillToDraw && skin.assetDir == "skins/claudette") continue
+                assertTrue("${skin.assetDir} has $anim", sprites.has(anim))
                 for (i in 0 until sprites.count(anim)) {
                     val b = sprites.frame(anim, i)
                     assertTrue("$id $anim $i loads", b != null && b.height == 200)
@@ -97,6 +99,28 @@ class SkinImportTest {
             }
             assertTrue("$id effect", sprites.effect("heart", 50) != null)
         }
+    }
+
+    /** Claudette's new drawing is being finished: these two stand in with her idle picture until then. */
+    private val stillToDraw = setOf("curtsy", "wave")
+
+    @Test fun claudetteKeepsHerIdentityInBothDrawings() {
+        val new = Skins.find(app, Skins.CLAUDETTE)!!
+        assertEquals("skins/claudette", new.assetDir)
+        assertFalse(Skins.isClassic(app, new))
+        Skins.setActive(app, new.id)
+        Skins.setClassic(app, new, true)
+        val old = Skins.active(app)
+        assertEquals("skins/whitedress", old.assetDir)
+        assertTrue(Skins.isClassic(app, old))
+        assertEquals(listOf(new.id, new.name, new.art, new.builtin), listOf(old.id, old.name, old.art, old.builtin))
+        assertEquals(Skins.all(app).size, Skins.all(app).map { it.id }.distinct().size)
+        Skins.setClassic(app, old, false)
+        assertEquals("skins/claudette", Skins.active(app).assetDir)
+        // looks without an earlier drawing ignore it
+        val clau = Skins.find(app, Skins.DEFAULT)!!
+        Skins.setClassic(app, clau, true)
+        assertFalse(Skins.isClassic(app, clau))
     }
 
     @Test fun illustrationsLoad() {

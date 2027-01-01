@@ -92,4 +92,14 @@ class ScreensSmokeTest {
         assertNotNull(latestDialog())
         assertEquals(1, ChatStore.sessions(app, card).size)
     }
+
+    @Test fun claudetteSwitchesBetweenOldAndNewDrawing() {
+        val a = open(SkinsActivity::class.java)
+        assertEquals("skins/claudette", Skins.find(app, Skins.CLAUDETTE)!!.assetDir)
+        click(a, "用旧版画风")
+        assertEquals("skins/whitedress", Skins.find(app, Skins.CLAUDETTE)!!.assetDir)
+        assertEquals(1, texts(a.window.decorView).count { it == "用旧版画风" })     // only the redrawn look offers it
+        click(a, "用旧版画风")
+        assertEquals("skins/claudette", Skins.find(app, Skins.CLAUDETTE)!!.assetDir)
+    }
 }
