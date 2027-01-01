@@ -1,0 +1,19 @@
+# Clau娘 1.7.0 更新短片
+
+两分四十秒。Claude 和 Claudette（旧版画风）在台上讲 1.5.1 到 1.6.1，讲到 1.7 的时候 Claurie 从天上掉下来，被捆进被子里审了一顿，然后被派去干活：把她俩塞进衣柜，出来就是新版。最后是新旧对比和切换开关。
+
+- `Clau娘更新短片-1.5.1到1.7.0.mp4`：成片，1920×1080，30 帧。
+- `film.html`：画面，用 Canvas 画，蜡笔笔触用的是 `../claurie/crayon.js`。三个人用的是 `assets/` 里的动作帧：`c_` Claude、`d_` Claudette、`r_` Claurie，`oc_`、`od_` 是前两位的旧版。
+- `build_timeline.py`：台词、字幕位置和每段的时间，写进 `timeline.json`。改词改节奏都在这里。
+- `mix.py`：合成音乐和音效，和 `audio/lines/` 的台词混成 `audio/mix.wav`（不进仓库）。
+- 台词全部是离线模型合成的 AI 语音，就是应用里那三个声音：Claude 用华燕，Claudette 用 Melo，Claurie 用她自己的。
+- 字体：钟齐志莽行书（Zhi Mang Xing，SIL OFL 1.1），`assets/zhimangxing.woff2` 只留了片里用到的字；加了新字要用 `font.py` 重新裁一份。
+
+重新导出：
+
+```
+python3 build_timeline.py && python3 mix.py
+python3 serve_utf8.py ..                 # 从上一级目录提供页面，因为用到了 ../claurie/crayon.js
+node export.js out.mp4 4                 # 分 4 段并行渲染，再接上声音
+node stills.js 输出目录 12.5 40 93.5       # 只看某几秒的画面
+```

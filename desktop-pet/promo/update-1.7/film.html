@@ -40,7 +40,10 @@ p { margin: 8px 12px; }
   const CREAM = "#FFF1DA", ORANGE = "#EE7A30";
 
   // one frame of somebody; feet at (x, y). s = 1 is the size the new frames were drawn at
+  // who is still the old drawing: both until the wardrobe; Claudette once more, until somebody presses the switch
+  let T = 0; const old = (w) => T < C.reveal || (w === "d" && T >= C.reveal2 && T < C.flip);
   function put(w, a, i, x, y, s, o = {}) {
+    if (!o.fresh && (w === "c" || w === "d") && old(w)) w = "o" + w;
     const k = `${w}_${a}`, im = img[k + "#" + (((i % N[k]) + N[k]) % N[k])], z = im.width < 1000 ? 1.6 : 1;
     ctx.save(); if (o.alpha !== undefined) ctx.globalAlpha *= o.alpha; ctx.translate(x, y); if (o.rot) ctx.rotate(o.rot); ctx.scale((o.flip ? -1 : 1) * s * z * (o.sx || 1), s * z * (o.sy || 1)); ctx.drawImage(im, -im.width / 2, -im.height * 0.975); ctx.restore();
   }
@@ -231,8 +234,8 @@ p { margin: 8px 12px; }
     p151: stageTalk, p152: stageTalk, photo: stageTalk, p153: stageTalk, p160: stageTalk,
     memo(t, u) {
       ctx.drawImage(WARM, 0, 0); at(ctx, 600, 520 + 900 * (1 - out(prog(u, 0, 0.35))), (g) => { g.drawImage(NOTE, -430, -425);
-        const L = [["记着的事", 110, 120, INK, 0.3], ["你喝冰的", 232, 104, INK, 0.55], ["周五要交东西", 362, 104, INK, 0.8], ["蛋糕是我的", 496, 116, "#C23A22", 1.1]]; L.forEach(([s, y, z, col, d], i) => write(s, -240, y - 425 + 20, z, { g, align: "left", col, t, id: i + 30, shown: Math.ceil(prog(u, d, d + 0.3) * s.length) }));
-        if (u > 1.5) { seed(2); for (const q of [0, 1]) line(g, S([[-240, 116 + q * 18], [20, 104 + q * 18], [300, 118 + q * 18]]).slice(0, Math.ceil(21 * prog(u, 1.5 + q * 0.15, 1.7 + q * 0.15))), 9, "#C23A22"); } }, -0.04);
+        const L = [["记着的事", 222, 128, INK, 0.3], ["你喝冰的", 352, 104, INK, 0.55], ["周五要交东西", 482, 104, INK, 0.8], ["蛋糕是我的", 612, 116, "#C23A22", 1.1]]; L.forEach(([s, y, z, col, d], i) => write(s, -240, y - 425 + 20, z, { g, align: "left", col, t, id: i + 30, shown: Math.ceil(prog(u, d, d + 0.3) * s.length) }));
+        if (u > 1.5) { seed(2); for (const q of [0, 1]) line(g, S([[-240, 234 + q * 18], [20, 224 + q * 18], [250, 236 + q * 18]]).slice(0, Math.ceil(21 * prog(u, 1.5 + q * 0.15, 1.7 + q * 0.15))), 9, "#C23A22"); } }, -0.04);
       stand("d", t, 1430, 1385, 1.15); },
     through(t, u) { const g = prog(u, 0.25, 0.5); tap(t, u, g, 0); },
     press(t, u) { tap(t, u + 9, 1, u); },
@@ -277,15 +280,16 @@ p { margin: 8px 12px; }
     pile(t, u) { ctx.drawImage(FLOOR, 0, 0); put("d", "idle", 0, 1470, 430, 1.9); roll(t, 470, 440, 1.9); BR.forEach((id, i) => { const f = loose(id) + 0.34; if (t >= f) { const b = t - f < 0.25 ? Math.sin((t - f) / 0.25 * Math.PI) * 26 : 0; bracket(PILE[i][0], PILE[i][1] - b, 250, PILE[i][2]); } }); glow(); },
     hire(t, u) { close(); stand("c", t, 600, 1425, 1.28); glow(700); },
     food(t, u) { close(); roll(t, 760, 1425 - Math.abs(Math.sin(t * 8)) * 12, 1.25, { face: speaking(t, "r") && Math.floor(t * 9) % 2 ? ["talk", 1] : ["poke", 0] }); glow(820); for (const [x, y, z] of [[420, 300, 0.7], [1130, 210, 0.9], [1210, 380, 0.6]]) star(x, y, z * (1 + 0.2 * Math.sin(t * 9 + x)), t + x); },
-    cell3(t, u) { const end = V.c17.t + V.c17.d + 0.4; wide(t, { r: t > V.c17.t ? { rot: Math.sin(t * 16) * 0.02 * (t < end ? 1 : 0) } : {} }); const k = prog(t, C.stage2 - 0.3, C.stage2); if (k) { ctx.fillStyle = `rgba(20,16,26,${k})`; ctx.fillRect(0, 0, W, H); } },
+    cell3(t, u) { const end = V.c17.t + V.c17.d + 0.4; wide(t, t > V.c18.t - 0.1 ? { r: { face: ["poke", 0] } } : { r: t > V.c17.t ? { rot: Math.sin(t * 16) * 0.02 * (t < end ? 1 : 0) } : {} }); const k = prog(t, C.closet - 0.3, C.closet); if (k) { ctx.fillStyle = `rgba(20,16,26,${k})`; ctx.fillRect(0, 0, W, H); } },
+    closet(t, u) { wardrobe(t, u, 0); }, shove(t, u) { wardrobe(t, u, 1); }, inside(t, u) { wardrobe(t, u, 2); }, reveal(t, u) { wardrobe(t, u, 3); }, again(t, u) { wardrobe(t, u, 4); }, inside2(t, u) { wardrobe(t, u, 5); }, reveal2(t, u) { wardrobe(t, u, 6); },
     stage2(t, u) { ctx.drawImage(STAGE, 0, 0); mended(t); stand("c", t, LX, FY, SZ); stand("d", t, RX, FY, SZ); curtain(prog(u, 0, 0.7)); },
     old(t, u) { ctx.drawImage(SPOT, 0, 0); stand("od", t, 960, 900, 0.82, { sy: back(prog(u, 0, 0.25)) }); tag("旧版", 1390, 330, 120, "#8C7FB0", t); },
     zoom(t, u) { zoomed(t, u, 0); }, new(t, u) { zoomed(t, 9, out(prog(u, 0.05, 0.5))); },
     moves(t, u) {
       const L = [["c", "walk", 9, "走路"], ["d", "tea", 3, "喝茶"], ["c", "happy", 7, "开心"], ["d", "walk", 9, "走路"]], i = Math.min(3, Math.floor(u / (B * 2.5))), v = u - i * B * 2.5, [w, a, fps, name] = L[i]; ctx.drawImage(i % 2 ? GREEN : WARM, 0, 0);
-      const k = out(prog(v, 0, 0.18)), o = { flip: false }; put("o" + w, a, Math.floor(u * fps), 560 - (1 - k) * 200, 890, 0.76, o); put(w, a, Math.floor(u * fps), 1360 + (1 - k) * 200, 890, 0.76, o); seed(3); line(ctx, [[960, 250], [956, 900]], 8, "#9A5A3A"); tag("旧版", 560, 1020, 92, "#8C7FB0", t); tag("新版", 1360, 1020, 92, "#D9653B", t); write(name, 960, 160, 150, { col: INK, t, edge: "#FFF8EA" });
+      const k = out(prog(v, 0, 0.18)), o = { flip: false }; put("o" + w, a, Math.floor(u * fps), 560 - (1 - k) * 200, 890, 0.76, o); put(w, a, Math.floor(u * fps), 1360 + (1 - k) * 200, 890, 0.76, { fresh: true }); seed(3); line(ctx, [[960, 250], [956, 900]], 8, "#9A5A3A"); tag("旧版", 560, 1020, 92, "#8C7FB0", t); tag("新版", 1360, 1020, 92, "#D9653B", t); write(name, 960, 160, 150, { col: INK, t, edge: "#FFF8EA" });
     },
-    switch(t) { look1(t, 0); }, flip(t, u) { look1(t, u < 0.95 ? prog(u, 0, 0.12) : 1 - prog(u, 0.95, 1.07), u); },
+    switch(t) { look1(t, 1); }, flip(t, u) { const q = Math.min(2, Math.floor(u / 0.65)), k = prog(u - q * 0.65, 0, 0.12); look1(t, q % 2 ? k : 1 - k, u); },
     hers(t) { mash(t, 0); }, mash(t, u) { mash(t, u + 0.001); },
     hop(t, u) {
       ctx.drawImage(WARM, 0, 0); const X = [320, 890, 1460], names = ["Claude", "Claudette", "Claurie"];
@@ -305,6 +309,46 @@ p { margin: 8px 12px; }
     },
     black(t, u) { fin(t, u); }, close(t, u) { fin(t, u + C.close - C.black, u); },
   };
+  // ------------------------------------------------------------ the wardrobe: old drawings go in, new ones come out (and the other way round)
+  const HOME = layer((g) => { fill(g, R(0, 0, W, 880), "#F1D9C0"); scribble(g, R(0, 0, W, 880), "#E8C9A8", 60, 22, -0.45, 0.4); fill(g, R(0, 862, W, 240), "#C08A5E"); scribble(g, R(0, 862, W, 240), "#CF9B6E", 40, 12, 0.04, 0.4); for (const y of [930, 1006]) line(g, [[0, y], [W, y - 3]], 4, "#96683F"); line(g, [[0, 862], [W, 860]], 9); obj(g, E(960, 985, 760, 74), "#7FA08F", 8); line(g, E(960, 985, 700, 58), 5, "#DCE7D6", true);
+    at(g, 250, 190, (h) => { obj(h, R(-100, -120, 200, 240, 8), "#FFF8EA", 7); flower(h, 0, -6, 62, "#EE7A30", 5); }, -0.05); at(g, 1690, 180, (h) => { obj(h, E(0, 0, 96), "#FFF8EA", 9); line(h, [[0, 0], [0, -62]], 8); line(h, [[0, 0], [42, 20]], 8); for (let k = 0; k < 12; k++) line(h, [[Math.cos(k * 0.5236) * 76, Math.sin(k * 0.5236) * 76], [Math.cos(k * 0.5236) * 84, Math.sin(k * 0.5236) * 84]], 5); }); }, W, H, 61);
+  const WB = layer((g) => { obj(g, [[40, 70], [100, 10], [740, 10], [800, 70]], "#A86F46", 9); obj(g, R(50, 64, 740, 760, 8), "#B97F52", 10); obj(g, R(84, 100, 672, 690, 4), "#4A2E24", 8); line(g, [[90, 150], [750, 150]], 14, "#C9A27A"); for (const [x, c] of [[130, "#D9653B"], [205, "#FFF1DA"], [282, "#7FA08F"], [560, "#F2A65A"], [636, "#8E6F9E"], [710, "#FFF1DA"]]) { line(g, S([[x, 150], [x + 6, 172], [x, 190]]), 6, "#DDD3C4"); obj(g, S([[x - 34, 206], [x, 188], [x + 34, 206], [x + 44, 440], [x, 456], [x - 44, 440]], true), c, 6); } obj(g, R(60, 820, 60, 34), "#8A5A38", 7); obj(g, R(720, 820, 60, 34), "#8A5A38", 7); }, 840, 870, 62);
+  const DOOR = layer((g) => { obj(g, R(6, 8, 338, 700, 6), "#C78C5C", 9); for (const y of [44, 380]) obj(g, R(44, y, 262, 290, 8), "#D39C6C", 7); flower(g, 175, 190, 52, "#F2A65A", 5); obj(g, E(316, 366, 13), "#F6C84E", 5); }, 360, 716, 63);
+  const WX = 540, WY = 60;
+  const doors = (k) => { for (const m of [1, -1]) at(ctx, m > 0 ? WX + 78 : WX + 762, WY + 88, (g) => g.drawImage(DOOR, 0, 0), 0, m * lerp(1, -0.34, k), 1); };
+  const BITS = (t, u) => { for (let i = 0; i < 16; i++) { const p = u * 1.1 - hash(i) * 1.1; if (p <= 0) continue; const v = p % 1.25, a = -2.7 + hash(i + 9) * 2.3, w = 620 + hash(i + 3) * 420, x = 960 + Math.cos(a) * w * v, y = 330 + Math.sin(a) * w * v + 720 * v * v; if (i % 3 === 0) flowerAt(x, y, 0.8, t * 4 + i); else at(ctx, x, y, (g) => { seed(i); if (i % 3 === 1) line(g, S([[-40, 0], [-14, -18], [12, 14], [40, -4]]), 12, i % 2 ? "#3F3638" : "#D9653B"); else { obj(g, S([[0, 0], [-36, -22], [-40, 20]], true), i % 2 ? "#3F3638" : "#C9473B", 5); obj(g, S([[0, 0], [38, -22], [42, 20]], true), i % 2 ? "#3F3638" : "#C9473B", 5); } }, t * 5 + i); } };
+  const NOISE = (t, u) => { const z = Math.floor(u / 0.6), X = [380, 1540, 400, 1520][z % 4], Y = [400, 340, 640, 620][z % 4]; write(["唰", "咔嚓", "乒", "唰", "乓"][z % 5], X, Y, 190, { col: ORANGE, edge: "#FFF8EA", rot: z % 2 ? 9 : -9, t, id: 80 + z }); };
+  const bang = (t) => { for (const [x, m] of [[340, 1], [1580, -1]]) { seed(2 + Math.floor(t * 6)); for (const [a, b] of [[-0.5, 0], [0, 1], [0.5, 2]]) line(ctx, [[x + Math.sin(a) * 120 - m * 150, 300 - Math.cos(a) * 60], [x + Math.sin(a) * 200 - m * 170, 300 - Math.cos(a) * 130]], 10, "#E4472B"); } };
+  const LXW = 320, RXW = 1600, FYW = 960, BX = 830, DX = 1105, BY = 852;
+  function wardrobe(t, u, step) {
+    ctx.drawImage(HOME, 0, 0); const q = Math.floor(t * 14), sh = step === 2 || step === 5 ? 1 : 0;
+    ctx.save(); ctx.translate(960 + sh * (hash(q) - 0.5) * 34, 920 - sh * Math.abs(Math.sin(t * 11)) * 20); ctx.rotate(sh * (hash(q + 5) - 0.5) * 0.035); ctx.translate(-960, -920); ctx.drawImage(WB, WX, WY);
+    const both = (x, y, o) => roll(t, x, y, o.s || 0.5, o);
+    if (step === 0) doors(1);
+    if (step === 1) { const a = prog(u, 0.14, 0.36), b = prog(u, 0.52, 0.74), c = prog(u, 0.76, 1.0); if (b >= 1) put("c", "poke", 0, BX, BY, 0.52, { rot: 0.05 }); if (a >= 1) put("d", "poke", 0, DX, BY, 0.52, { rot: -0.05 }); if (c >= 1) both(965, 876, { face: ["idle", 0] }); doors(1 - out(prog(u, 1.03, 1.17))); }
+    if (sh) doors(0);
+    if (step === 3) { both(965, 876, t > C.again - V.x4.d - 0.3 || speaking(t, "r") ? {} : { tilt: 0.04 }); doors(clamp(back(prog(u, 0.05, 0.3)), 0, 1.1)); }
+    if (step === 4) { const k = prog(u, 0, 0.2); both(965, 876, { face: ["poke", 0] }); if (k >= 1) put("d", "happy", 1, DX, BY, 0.52, { fresh: true }); doors(1 - out(prog(u, 0.24, 0.34))); }
+    if (step === 6) { const w = t > V.w8.t; both(965, 876, w ? { face: speaking(t, "r") ? undefined : ["blink", 1], tilt: 0.08 } : { face: ["dizzy", Math.floor(t * 6) % 4] }); doors(clamp(back(prog(u, 0.05, 0.3)), 0, 1.1)); }
+    ctx.restore();
+    if (step === 0) { const k = prog(u, 0.05, 1.2), h = k < 1 ? hopAt(k * 3) : { dy: 0, sx: 1, sy: 1 }, l = on(t, "w1", 0.1); stand("c", t, LXW, FYW, 0.6); t > V.w2.t + V.w2.d ? put("d", "think", 0, RXW, FYW, 0.6) : stand("d", t, RXW, FYW, 0.6); roll(t, lerp(-260, 960, k), 990 + h.dy, 0.6, { ...h, tilt: l ? Math.sin((t - V.w1.t) * 3.6) * 0.08 : 0 }); }
+    if (step === 1) { // she charges right, then left, then jumps in herself
+      const a = out(prog(u, 0.14, 0.36)), b = out(prog(u, 0.52, 0.74)), c = prog(u, 0.76, 1.0);
+      if (b < 1) put("c", u > 0.3 ? "poke" : "idle", 0, lerp(LXW, BX, b), lerp(FYW, BY, b) - Math.sin(b * Math.PI) * 110, lerp(0.6, 0.52, b), { rot: Math.sin(b * Math.PI) * 0.6 }); if (a < 1) put("d", u > 0.04 ? "poke" : "idle", 0, lerp(RXW, DX, a), lerp(FYW, BY, a) - Math.sin(a * Math.PI) * 110, lerp(0.6, 0.52, a), { rot: -Math.sin(a * Math.PI) * 0.6 });
+      if (c < 1) { const x = u < 0.14 ? lerp(960, 1380, u / 0.14) : u < 0.52 ? lerp(1380, 540, prog(u, 0.22, 0.52)) : lerp(540, 965, c), y = c > 0 ? lerp(990, 876, c) - Math.sin(c * Math.PI) * 170 : 990 - Math.abs(Math.sin(u * 18)) * 40; roll(t, x, y, lerp(0.6, 0.5, c), { rot: u < 0.2 ? 0.2 : u < 0.54 ? -0.2 : 0, face: ["idle", 0] }); }
+      if (a > 0 && a < 1) { star(1420, 560, 1.3, t * 9); star(1490, 680, 0.8, t * 7); } if (b > 0 && b < 1) { star(500, 560, 1.3, t * 9); star(430, 690, 0.8, t * 7); }
+    }
+    if (step === 2) { BITS(t, u); if (!on(t, "w4", 0.15, 0.1) && !on(t, "w5", 0.15, 0.1)) NOISE(t, u); }
+    if (step === 3) {
+      const f = 1 - prog(u, 0.3, 1.5), j = out(prog(u, 0.22, 0.58)), dy = -Math.sin(j * Math.PI) * 150, sc = lerp(0.52, 0.64, j); ctx.save(); ctx.globalCompositeOperation = "lighter"; if (f > 0) for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + u * 0.5; ctx.fillStyle = `rgba(255,226,150,${0.3 * f})`; ctx.beginPath(); ctx.moveTo(960, 480); ctx.lineTo(960 + Math.cos(a) * 1400, 480 + Math.sin(a) * 1400); ctx.lineTo(960 + Math.cos(a + 0.24) * 1400, 480 + Math.sin(a + 0.24) * 1400); ctx.fill(); } ctx.restore();
+      if (j < 1) { put("c", "happy", 1, lerp(BX, LXW, j), lerp(BY, FYW, j) + dy, sc); put("d", "happy", 1, lerp(DX, RXW, j), lerp(BY, FYW, j) + dy, sc); }
+      else { const s1 = t < V.x1.t - 0.05, s2 = t < V.x2.t - 0.05; s1 ? put("c", "poke", 0, LXW, FYW, 0.64) : stand("c", t, LXW, FYW, 0.64); s2 ? put("d", "poke", 0, RXW, FYW, 0.64) : on(t, "x3", 0.35, 0) && !on(t, "x3") ? put("d", "think", 0, RXW, FYW, 0.64) : stand("d", t, RXW, FYW, 0.64); if (u > 0.75 && s1) bang(t); }
+      for (let i = 0; i < 12; i++) { const k = (t * 0.7 + hash(i)) % 1, x = (i % 2 ? LXW : RXW) + (hash(i + 2) - 0.5) * 460, y = 340 + hash(i + 7) * 560; star(x, y, 0.55 * Math.sin(k * Math.PI) * (1 - prog(u, 1.2, 3) * 0.8), t * 2 + i); }
+    }
+    if (step === 4) { const k = out(prog(u, 0, 0.2)); t < C.again + 0.16 ? stand("c", t, LXW, FYW, 0.64) : put("c", "poke", 0, LXW, FYW, 0.64); if (k < 1) { put("d", "walk", Math.floor(t * 30), lerp(RXW, DX, k), lerp(FYW, BY, k), lerp(0.64, 0.52, k), { rot: -0.18 }); seed(3); for (let i = 0; i < 6; i++) line(ctx, [[lerp(RXW, DX, k) + 190 + i * 14, 480 + i * 80], [lerp(RXW, DX, k) + 380 + i * 30, 480 + i * 80]], 9, CREAM); } if (u > 0.34) { rays(960, 480, 400, 560, 14, t, "#FFF8EA", 14); write("砰", 1540, 420, 260, { col: ORANGE, edge: "#FFF8EA", rot: 8, t, id: 90 }); } }
+    if (step === 5) { put("c", "poke", 0, LXW, FYW, 0.64); BITS(t, u + 0.5); write(u < 0.55 ? "唰" : "咔嚓", 1540, u < 0.55 ? 420 : 560, 200, { col: ORANGE, edge: "#FFF8EA", rot: u < 0.55 ? 9 : -7, t, id: 91 + (u < 0.55 ? 0 : 1) }); }
+    if (step === 6) { const j = out(prog(u, 0.2, 0.55)), dy = -Math.sin(j * Math.PI) * 130; j < 1 || t < V.x5.t - 0.35 ? put("d", j < 1 ? "happy" : "poke", 1, lerp(DX, RXW, j), lerp(BY, FYW, j) + dy, lerp(0.52, 0.64, j)) : stand("d", t, RXW, FYW, 0.64); t < V.x6.t - 0.5 ? put("c", "poke", 0, LXW, FYW, 0.64) : stand("c", t, LXW, FYW, 0.64); if (u < 0.5) for (let i = 0; i < 6; i++) puff(960 + (i - 2.5) * 150, 860 - u * 120, 0.5 + u, i, i, 1 - u * 2); }
+  }
   let now = "title", under = null;
   const ORDER = [["title", 0]].concat(Object.entries(C)), sceneAt = (t) => { let n = "title"; for (const [k, a] of ORDER) if (t >= a - 1e-4) n = k; return n; };
   const TABLE = layer((g) => { fill(g, R(0, 0, W, H), "#8A5E42"); scribble(g, R(0, 0, W, H), "#9B6D4E", 54, 18, 0.03, 0.5); for (const y of [210, 520, 840]) line(g, [[0, y], [W, y - 8]], 6, "#65422C"); }, W, H, 51);
@@ -324,14 +368,14 @@ p { margin: 8px 12px; }
   // the old drawing and the new one at the same magnification, on the same strand of hair
   function zoomed(t, u, k) {
     const SPOT = DARKBG; ctx.drawImage(SPOT, 0, 0); const z = lerp(0.82, 3.3, out(prog(u, 0, 0.5))), fx = 400, fy = 360, cx = lerp(960 + (fx - 512) * 0.82, 860, out(prog(u, 0, 0.5))), cy = lerp(900 + (fy - 1248) * 0.82, 500, out(prog(u, 0, 0.5))), x = cx - (fx - 512) * z, y = cy - (fy - 1248) * z;
-    const X = W * k; if (k < 1) put("od", "idle", 0, x, y, z); if (k > 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, X, H); ctx.clip(); ctx.drawImage(SPOT, 0, 0); put("d", "idle", 0, x, y, z); ctx.restore(); if (k < 1) { seed(2); line(ctx, [[X, 0], [X - 6, H]], 16, CREAM); } }
+    const X = W * k; if (k < 1) put("od", "idle", 0, x, y, z); if (k > 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, X, H); ctx.clip(); ctx.drawImage(SPOT, 0, 0); put("d", "idle", 0, x, y, z, { fresh: true }); ctx.restore(); if (k < 1) { seed(2); line(ctx, [[X, 0], [X - 6, H]], 16, CREAM); } }
     if (!k && t > V.d3.t) { seed(5); line(ctx, S([[470, 206], [392, 244], [326, 312], [284, 396], [262, 470]]).slice(0, Math.ceil(41 * prog(t, V.d3.t, V.d3.t + 0.6))).map(([a, b]) => [x + (a - 512) * z, y + (b - 1248) * z]), 12, "#F6C84E"); }
     tag(k > 0.5 ? "新版" : "旧版", 250, 210, 120, k > 0.5 ? "#D9653B" : "#8C7FB0", t);
   }
   function look1(t, k, u) { // Claudette's card with the switch
-    ctx.drawImage(GREEN, 0, 0); ctx.drawImage(CARD1, 370, 90); const old = k > 0.5, sq = u !== undefined ? 1 + 0.05 * Math.exp(-((u % 0.95) * 9)) * Math.cos((u % 0.95) * 30) : 1; stand(old ? "od" : "d", t, 690, 840, 0.62, { sy: sq, sx: 2 - sq });
+    ctx.drawImage(GREEN, 0, 0); ctx.drawImage(CARD1, 370, 90); const was = k > 0.5, v = u !== undefined ? u - Math.min(2, Math.floor(u / 0.65)) * 0.65 : 9, sq = 1 + 0.05 * Math.exp(-v * 9) * Math.cos(v * 30); stand(was ? "od" : "d", t, 690, 840, 0.62, { sy: sq, sx: 2 - sq, fresh: true });
     write("Claudette", 1230, 330, 150, { col: INK, t: 0 }); write("用旧版画风", 1230, 500, 110, { col: "#8A5A3E", t: 0, id: 4 }); toggle(1230, 650, k, 1.5);
-    const dn = u === undefined ? prog(t, C.flip - 0.45, C.flip) : 1, lift = u !== undefined ? Math.sin(prog(u, 0.15, 0.95) * Math.PI) * 60 : 0; if (t > V.d5.t) hand(1270 + (1 - dn) * 420 + lift, 670 + (1 - dn) * 240 + lift * 0.6, 1.1, 0.4);
+    const dn = u === undefined ? prog(t, C.flip - 0.45, C.flip) : 1, lift = u !== undefined ? (u < 1.3 ? Math.sin(prog(v, 0.1, 0.62) * Math.PI) * 44 : out(prog(v, 0.25, 0.8)) * 260) : 0; if (t > V.d5.t) hand(1270 + (1 - dn) * 420 + lift, 670 + (1 - dn) * 240 + lift * 0.6, 1.1, 0.4);
   }
   function mash(t, m) { // and Claude's, which is not hers to press
     ctx.drawImage(WARM, 0, 0); ctx.drawImage(CARD1, 560, 90); const n = Math.floor(m * 5.2), k = m ? (n % 2 === 0 ? 1 : 0) : 0, f = m ? (m * 5.2) % 1 : 1, last = t > V.d6.t + V.d6.d * 0.9, kk = last ? 0 : k;
@@ -345,7 +389,7 @@ p { margin: 8px 12px; }
   }
 
   function render(t) {
-    now = sceneAt(t); under = null; const u = t - (C[now] || 0);
+    now = sceneAt(t); T = t; under = null; const u = t - (C[now] || 0);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; seed(Math.floor(t * 6) + 1);
     if (!["title", "black", "close", "card"].includes(now)) {
       const z = 1.012; let sx = Math.sin(t * 0.9) * 4, sy = Math.cos(t * 1.1) * 3; if (now === "crash") { const a = 34 * Math.exp(-u * 5); sx += Math.sin(t * 90) * a; sy += Math.cos(t * 77) * a; }

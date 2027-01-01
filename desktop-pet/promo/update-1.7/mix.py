@@ -79,7 +79,7 @@ for i in range(17): thump(f + i * 0.082 + rng.random() * 0.02, 0.22 + 0.25 * rng
 put(sfx, bp(noise(1.2), 400, 1800) * np.hanning(int(1.2 * SR)), f + 0.05, 0.3)
 # ---- the little theatre: a slow bass that means business
 for k, (m, q) in enumerate(((45, 0), (52, 0.02), (57, 0.04), (60, 0.06), (63, 0.08))): put(music, pluck(m, 2.0, 0.5, 0.997), C['card'] + 0.12 + q, 0.42)
-put(music, pluck(44, 1.6, 0.4, 0.997), C['card'] + 1.15, 0.5); tone(C['cell'], C['stage2'], 160, 0.05)
+put(music, pluck(44, 1.6, 0.4, 0.997), C['card'] + 1.15, 0.5); tone(C['cell'], C['closet'], 160, 0.05)
 for q in (0.12, 0.34, 0.56): put(sfx, bp(noise(0.08), 90, 260) * 3 + bp(noise(0.08), 2500, 6000) * 0.5, C['cell'] + q, 0.18)
 hush = END['c17'] - 0.9; i = 0; W = [45, None, 48, 50, 51, None, 52, 48, 45, None, 43, 41, 40, None, 44, 40]; t = C['cell'] + 0.75
 while t < hush:
@@ -96,7 +96,29 @@ for k, m in enumerate((72, 76, 79, 84)): put(music, pluck(m, 0.8, 0.9), C['tasty
 swish(C['noted'] + 0.05, 0.25, 1500, 7000, 0.2); thump(LN['c11'] + 0.1, 0.9, 90, 0.2); sting(C['odd'] + 0.1, (57, 58), 0.16); swish(LN['c13c'] - 0.05, 0.35, 2000, 6000, 0.15)
 for k, q in (('c2', 0), ('c4', .5), ('c6', 0), ('c10', .5), ('c13', 0), ('c13d', .5), ('c13f', 0)): tink(END[k] + 0.64 + q * 0.3, 0.13 if k == 'c13f' else 0.055 if q else 0.08, 94 if k == 'c13f' else 96)
 for k, m in enumerate((79, 84, 88)): ding(C['food'] + 0.08 + k * 0.07, m, 0.06)
-x = tt(C['stage2'] - hush - 0.3); cr = np.sin(2 * np.pi * 4300 * x) * (np.sin(2 * np.pi * 27 * x) > 0) * (np.sin(2 * np.pi * 0.83 * x) > 0.1); put(sfx, lp(cr, 6000) * np.minimum(1, x * 2), hush + 0.3, 0.016, 0.4)
+x = tt(C['closet'] - hush - 0.3); cr = np.sin(2 * np.pi * 4300 * x) * (np.sin(2 * np.pi * 27 * x) > 0) * (np.sin(2 * np.pi * 0.83 * x) > 0.1); put(sfx, lp(cr, 6000) * np.minimum(1, x * 2), hush + 0.3, 0.016, 0.4)
+# ---- the wardrobe
+def scuffle(a, b, g=1.0):
+    t = a
+    while t < b: thump(t, (0.2 + 0.25 * rng.random()) * g, rng.uniform(80, 160), 0.14); knock(t + 0.05, rng.uniform(500, 1500), 0.16 * g, rng.uniform(-0.4, 0.4)); t += rng.uniform(0.1, 0.19)
+    for t in np.arange(a + 0.1, b - 0.2, 0.55): swish(t, 0.2, 1500, 7000, 0.22 * g); [knock(t + 0.3 + q, 3200, 0.14 * g) for q in (0, 0.07)]
+def slam(t): thump(t, 1.2, 75, 0.35); put(sfx, lp(noise(0.25), 2200) * np.exp(-tt(0.25) * 18), t, 0.8)
+def creak(t): put(sfx, sweep(420, 760, 0.3) * np.sign(np.sin(2 * np.pi * 46 * tt(0.3))) * np.hanning(int(0.3 * SR)), t, 0.07)
+a = C['closet']; P = [(60, 0), (64, 2), (67, 3), (64, 4), (57, 6), (60, 8), (64, 9), (62, 10), (55, 12), (59, 14), (62, 15)]; t = a + 0.1
+while t < C['shove'] - 0.1:
+    for m, k in P: put(music, pluck(m, 0.32, 0.55, 0.99), t + k * B / 2, 0.34, 0, C['shove'] - 0.02)
+    t += 8 * B
+for k in range(3): boing(a + 0.05 + 0.38 * k)
+c = C['shove']; swish(c, 0.2, 500, 3000, 0.35); thump(c + 0.14, 0.8, 90, 0.2); swish(c + 0.24, 0.28, 500, 3000, 0.3); thump(c + 0.52, 0.8, 90, 0.2); boing(c + 0.76, 0.2); slam(c + 1.15)
+scuffle(C['inside'] + 0.1, LN['w4'] - 0.05); scuffle(LN['w4'], END['w5'], 0.4); scuffle(END['w5'] + 0.05, C['reveal'] - 0.12)
+c = C['reveal']; thump(c, 0.5, 110, 0.2); creak(c)
+for k, m in enumerate((60, 64, 67, 72, 76, 79, 84, 88)): put(music, pluck(m, 1.8, 0.9), c + 0.12 + k * 0.055, 0.3)
+for k in range(8): ding(c + 0.6 + k * 0.09, 91 + (k * 7) % 12, 0.04)
+put(music, pluck(68, 0.9, 0.5), c + 1.0, 0.24); put(music, pluck(67, 1.2, 0.5), c + 1.2, 0.24)
+c = C['again']; swish(c, 0.22, 700, 5000, 0.4); slam(c + 0.32); scuffle(C['inside2'] + 0.15, C['reveal2'] - 0.1)
+c = C['reveal2']; creak(c)
+for k, m in enumerate((79, 76, 72, 67, 63, 60)): put(music, pluck(m, 1.0, 0.5), c + 0.12 + k * 0.09, 0.28)
+for k, m in enumerate((64, 60, 57)): put(music, pluck(m, 1.6, 0.3), LN['w8'] + 0.1 + k * 0.45, 0.22, 0, C['stage2'])
 # ---- back on stage: old and new
 swish(C['stage2'], 0.7, 300, 2600, 0.4); tune(C['stage2'] + 0.35, C['old'], B, g=0.22)
 for k, m in enumerate((64, 60, 57)): put(music, pluck(m, 1.3, 0.25), C['old'] + 0.1 + k * 0.3, 0.26)
@@ -105,7 +127,7 @@ for k, m in enumerate((72, 76, 79, 84, 88)): put(music, pluck(m, 1.2, 0.9), C['n
 a = int(C['moves'] * SR); keep = music.copy(); beat_box(C['moves'], C['switch'], C['switch']); add = music - keep; music = keep + add * 0.5
 for i in range(4): swish(C['moves'] + i * B * 2.5, 0.2, 900, 5000, 0.16)
 tune(C['switch'] + 0.1, C['hers'], B, g=0.16, mel=False)
-for t, u in ((C['flip'] + 0.06, 1), (C['flip'] + 1.0, 0)): click(t, u); ding(t + 0.05, 84 if u else 91, 0.07)
+for t, u in ((C['flip'] + 0.06, 0), (C['flip'] + 0.71, 1), (C['flip'] + 1.36, 0)): click(t, u); ding(t + 0.05, 84 if u else 91, 0.07)
 n_ = int((LN['d6'] + V['d6']['d'] * 0.9 - C['mash']) * 5.2)
 for i in range(n_ + 1): click(C['mash'] + i / 5.2, i % 2 == 0, 0.16 if C['mash'] + i / 5.2 > LN['d6'] - 0.1 else 0.42); boing(C['mash'] + i / 5.2 - 0.12, 0.05)
 for k in range(3): boing(C['hop'] + 0.05 + 0.4 * k)
