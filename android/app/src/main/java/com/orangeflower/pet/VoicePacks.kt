@@ -13,7 +13,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-enum class VoiceKind { VITS, MATCHA, KOKORO, KITTEN, ASR }
+/** [ZIPVOICE] imitates a voice from a short clip that comes with the pack (reference.wav and its words in reference.txt). */
+enum class VoiceKind { VITS, MATCHA, KOKORO, KITTEN, ZIPVOICE, ASR }
 
 /** One file to fetch: a .tar.bz2 archive (extracted) or a single file saved as [saveAs]. */
 class VoiceDownload(val url: String, val sha256: String, val bytes: Long, val saveAs: String? = null)
@@ -64,8 +65,11 @@ class Speaker(val sid: Int, val label: String)
 
 object VoicePacks {
     const val BUILTIN = "huayan"
+    const val CLAURIE = "claurie"
     private const val TTS = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
     private const val VOCODER = "https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/"
+    /** Voices made for this app, kept on its own releases page. */
+    private const val OWN = "https://github.com/fsynadxy/claude-/releases/download/voices/"
     private val zhFsts = listOf("phone.fst", "date.fst", "number.fst")
     private const val BAKER_NOTE = "训练数据来自标贝（BZNSYP）开源中文语音库，仅限非商业使用。"
 
@@ -107,9 +111,10 @@ object VoicePacks {
             note = "Matcha-TTS（icefall）+ Vocos 声码器。$BAKER_NOTE",
             kind = VoiceKind.MATCHA,
             downloads = listOf(
-                // re-uploaded upstream in 2026 (same files inside); the old pin made every download fail its check
+                // upstream uploads some archives again from time to time (same files inside). Until the new size and
+                // checksum are pinned here, they only download straight from GitHub and not through the mirrors.
                 VoiceDownload(TTS + "matcha-icefall-zh-baker.tar.bz2",
-                    "b28d670ed43a4af886e71004850cebda762cacb44c5b3b30790db7a13ab8e095", 75_448_415),
+                    "1ca24e187cdc5bbe2845dcc471ebbf469d49c462933cf665e8d3f0b0a7c13ea6", 75_452_562),
                 VoiceDownload(VOCODER + "vocos-22khz-univ.onnx",
                     "0574a135aa1db2de6e181050db2ec528496cacd4a4701fc5d7faf9f9804c0081", 53_884_024, saveAs = "vocoder.onnx"),
             ),
@@ -124,7 +129,7 @@ object VoicePacks {
             note = "MeloTTS（MyShell，MIT 许可）。",
             kind = VoiceKind.VITS,
             downloads = listOf(VoiceDownload(TTS + "vits-melo-tts-zh_en.tar.bz2",
-                "e58351ed7149f290a54534538badd4077cdbe6fddc964b24d0bee870415d1514", 167_006_755)),
+                "826530766943389dad1512371db97997f51676922039268178105d79b5db8217", 167_218_472)),
             diskMb = 185,
             keep = listOf("model.onnx", "tokens.txt", "lexicon.txt", "dict/") + zhFsts + "new_heteronym.fst",
             lexicons = listOf("lexicon.txt"), fsts = zhFsts + "new_heteronym.fst",
@@ -136,7 +141,7 @@ object VoicePacks {
             note = "Kokoro-82M v1.1-zh（hexgrad，Apache-2.0）。",
             kind = VoiceKind.KOKORO,
             downloads = listOf(VoiceDownload(TTS + "kokoro-int8-multi-lang-v1_1.tar.bz2",
-                "259c9c8bc906d6078e4e0570421885dabb68b539c2f970fcbb890a58eeaf3e9c", 147_052_523)),
+                "6ea79a9e7384721688b715d0fd4075a057559ca98e82b17760ead993918c777c", 147_082_503)),
             diskMb = 190,
             keep = listOf("model.int8.onnx", "voices.bin", "tokens.txt", "lexicon-us-en.txt", "lexicon-zh.txt",
                 "date-zh.fst", "phone-zh.fst", "number-zh.fst", "dict/", "espeak-ng-data/"),
@@ -144,6 +149,18 @@ object VoicePacks {
             lexicons = listOf("lexicon-us-en.txt", "lexicon-zh.txt"),
             fsts = listOf("date-zh.fst", "phone-zh.fst", "number-zh.fst"),
             speakers = KokoroVoices.list, defaultSid = KokoroVoices.DEFAULT,
+            threads = 4, heavy = true,
+        ),
+        VoicePack(
+            id = CLAURIE, name = "Claurie",
+            blurb = "Claurie 自己的声音，低低的、懒懒的，中英文都能读。每句话都是现场照着她的音色合成的，很吃性能，开口前会多等一会儿；手机跟不上的话可以换成别的声音。",
+            note = "AI 合成的声音，音色参考也是 AI 生成的，不是真人录音。ZipVoice-Distill（k2-fsa）+ Vocos，训练数据仅限非商业使用。",
+            kind = VoiceKind.ZIPVOICE,
+            downloads = listOf(VoiceDownload(OWN + "claurie-voice-1.tar.bz2",
+                "e5018722026f8b3ecdeb034a7670b3e52e24e24ea4162e1d08c685eccbf6a668", 164_169_159)),
+            diskMb = 170,
+            keep = listOf("encoder.onnx", "decoder.onnx", "vocoder.onnx", "tokens.txt", "lexicon.txt", "reference.wav", "reference.txt"),
+            lexicons = listOf("lexicon.txt"), sharedEspeak = true, baseSpeed = 0.95f,
             threads = 4, heavy = true,
         ),
     )

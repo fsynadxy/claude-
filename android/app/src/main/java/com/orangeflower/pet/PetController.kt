@@ -185,7 +185,7 @@ class PetController(private val context: Context, private val wm: WindowManager)
     fun start(sizeFactor: Float) {
         Lines.book = sprites.skin.book
         val app = context.applicationContext
-        Lines.blunt = { CardStore.active(app).id == CardStore.CLAUDETTE_ID }
+        Lines.who = { Lines.whoIs(CardStore.active(app).id) }
         refreshScreen()
         applySize(sizeFactor)
         x = rnd(screenW * 0.2f, screenW * 0.6f)

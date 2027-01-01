@@ -258,6 +258,7 @@ object CustomVoices {
         VoiceKind.MATCHA -> "Matcha"
         VoiceKind.KOKORO -> "Kokoro"
         VoiceKind.KITTEN -> "Kitten"
+        VoiceKind.ZIPVOICE -> "ZipVoice"
         VoiceKind.ASR -> "ASR"
     }
 

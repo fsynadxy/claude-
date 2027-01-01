@@ -120,8 +120,11 @@ object VoiceClient {
 
     /** What she says when a voice is tried out. */
     fun testLines(c: Context) =
-        if (CardStore.active(c).id == CardStore.CLAUDETTE_ID) listOf("嗯，我是 Claudette。", "这样说话，听得清吗？")
-        else listOf("你好呀，我是 Clau娘。", "这个声音，你喜欢吗？")
+        when (Lines.whoIs(CardStore.active(c).id)) {
+            Lines.Who.CLAUDETTE -> listOf("嗯，我是 Claudette。", "这样说话，听得清吗？")
+            Lines.Who.CLAURIE -> listOf("呃，我是claurie（", "听得见不")
+            Lines.Who.CLAUDE -> listOf("你好呀，我是 Claude。", "这个声音，你喜欢吗？")
+        }
 
     fun prepare(c: Context) {
         ensureBound(c)

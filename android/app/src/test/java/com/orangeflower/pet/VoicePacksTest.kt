@@ -230,4 +230,42 @@ class ChineseReadingTest {
         org.junit.Assert.assertEquals("我是克劳娘", Voice.chineseReading("我是Clau娘"))       // no space before the name
         org.junit.Assert.assertEquals("用诶艾写的", Voice.chineseReading("用AI写的"))
     }
+
+    @Test fun aHalfBracketIsNotSpokenAndNamesAreReadTheChineseWay() {
+        val speakable = Voice::class.java.getDeclaredMethod("speakable", String::class.java).apply { isAccessible = true }
+        fun say(t: String) = speakable.invoke(Voice, t) as String
+        assertEquals("哦，开始了啊，", say("哦，开始了啊（"))
+        assertEquals("那个是你的啊", say("那个是你的啊（）"))
+        assertEquals("你先睡吧", say("你先睡罢"))
+        assertEquals("罢工了", say("罢工了"))
+        assertEquals("我是克劳莉", Voice.nameReading("我是claurie"))
+        assertEquals("克劳莉，克劳黛特，克劳德", Voice.nameReading("Claurie，Claudette，Claude"))
+    }
+
+    @Test fun aVeryLongLineWithoutFullStopsIsSpokenInPieces() {
+        val long = "今天本来想把那关打完来着，结果打到一半汽水喝完了，出去买的时候发现没带手机，回来拿手机又躺下了，躺着躺着就睡着了，醒过来已经晚上了，然后就到现在了"
+        val parts = Voice.sentences(long)
+        assertTrue(parts.toString(), parts.size >= 2 && parts.all { it.length <= 61 })
+        assertEquals(long, parts.joinToString(""))
+        assertEquals(listOf("行，就这样罢"), Voice.sentences("行，就这样罢"))
+    }
+
+    @Test fun pausesInsideALineGetLonger() {
+        val rate = 24000
+        fun tone(s: Float) = FloatArray((s * rate).toInt()) { kotlin.math.sin(it * 0.1f) * 0.5f }
+        val line = tone(0.6f) + FloatArray((0.15f * rate).toInt()) + tone(0.6f) + FloatArray((0.3f * rate).toInt())
+        val out = Pauses.stretch(line, rate)
+        assertEquals(0.25f, (out.size - line.size) / rate.toFloat(), 0.01f)     // the break in the middle, not the silence at the end
+        assertEquals(line.sum(), out.sum(), 1f)
+        val steady = tone(1f)
+        assertTrue(Pauses.stretch(steady, rate) === steady)
+    }
+
+    @Test fun claurieVoiceIsCompleteAndComesFromThisProject() {
+        val p = VoicePacks.catalog.first { it.id == VoicePacks.CLAURIE }
+        assertEquals(VoiceKind.ZIPVOICE, p.kind)
+        assertTrue(p.downloads.single().url.startsWith("https://github.com/fsynadxy/claude-/releases/download/voices/"))
+        for (f in p.keep) assertEquals(f, VoicePacks.installedName(p, "claurie-voice/$f"))
+        assertNull(VoicePacks.installedName(p, "claurie-voice/README.md"))
+    }
 }

@@ -48,7 +48,7 @@ class ScreensSmokeTest {
             else -> null
         }
         val v = find(a.window.decorView) ?: error("no “$label” on ${a.javaClass.simpleName}")
-        assertTrue(label, v.performClick())
+        assertTrue(label, v.performClick() || v is android.widget.CompoundButton)    // a switch flips without reporting it
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -60,7 +60,7 @@ class ScreensSmokeTest {
             val a = open(cls)
             assertTrue(cls.simpleName, texts(a.window.decorView).any { it.isNotBlank() })
         }
-        for (skin in listOf(Skins.DEFAULT, Skins.CLAUDETTE)) {
+        for (skin in listOf(Skins.DEFAULT, Skins.CLAUDETTE, Skins.CLAURIE)) {
             val a = open(ArtActivity::class.java, Intent(app, ArtActivity::class.java).putExtra(ArtActivity.EXTRA_SKIN, skin))
             assertFalse(skin, a.isFinishing)
         }
@@ -93,13 +93,18 @@ class ScreensSmokeTest {
         assertEquals(1, ChatStore.sessions(app, card).size)
     }
 
-    @Test fun claudetteSwitchesBetweenOldAndNewDrawing() {
+    @Test fun theRedrawnLooksSwitchBetweenOldAndNewDrawing() {
         val a = open(SkinsActivity::class.java)
+        val shown = texts(a.window.decorView)
+        for (name in listOf("Claude", "Claudette", "Claurie")) assertTrue(name, shown.any { it.startsWith(name) })
+        assertFalse(shown.toString(), shown.any { it.contains("Clau娘") })
+        assertEquals(2, shown.count { it == "用旧版画风" })     // Claurie has only one drawing
+        assertEquals("skins/claude", Skins.find(app, Skins.DEFAULT)!!.assetDir)
+        click(a, "用旧版画风")                                  // the first one: Claude's
+        assertEquals("pet", Skins.find(app, Skins.DEFAULT)!!.assetDir)
         assertEquals("skins/claudette", Skins.find(app, Skins.CLAUDETTE)!!.assetDir)
+        assertEquals(2, texts(a.window.decorView).count { it == "用旧版画风" })
         click(a, "用旧版画风")
-        assertEquals("skins/whitedress", Skins.find(app, Skins.CLAUDETTE)!!.assetDir)
-        assertEquals(1, texts(a.window.decorView).count { it == "用旧版画风" })     // only the redrawn look offers it
-        click(a, "用旧版画风")
-        assertEquals("skins/claudette", Skins.find(app, Skins.CLAUDETTE)!!.assetDir)
+        assertEquals("skins/claude", Skins.find(app, Skins.DEFAULT)!!.assetDir)
     }
 }

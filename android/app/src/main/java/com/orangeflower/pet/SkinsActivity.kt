@@ -68,7 +68,7 @@ class SkinsActivity : Activity() {
             isChecked = Pairing.enabled(this@SkinsActivity)
             setOnCheckedChangeListener { _, on -> Pairing.setEnabled(this@SkinsActivity, on) }
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
-        root.addView(small("Clau娘 搭配 Claude大小姐 和华燕，Claudette 搭配她自己的角色卡和 Melo。之后在角色卡或语音包里换成别的，也会记住：下次换回这个形象时，用的还是你选的那套。"),
+        root.addView(small("Claude 搭配华燕，Claudette 搭配 Melo，Claurie 搭配她自己的声音，角色卡也各用各的。之后在角色卡或语音包里换成别的，也会记住：下次换回这个形象时，用的还是你选的那套。"),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(2) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
@@ -106,8 +106,8 @@ class SkinsActivity : Activity() {
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
         val exportRow = LinearLayout(this)
         Skins.all(this).filter { it.builtin }.forEachIndexed { i, skin ->
-            exportRow.addView(outlineButton("导出「${skin.name}」") { export(skin) },
-                LinearLayout.LayoutParams(0, dp(42), 1f).apply { if (i == 0) rightMargin = dp(8) })
+            exportRow.addView(outlineButton("导出 ${skin.name}") { export(skin) },
+                LinearLayout.LayoutParams(0, dp(42), 1f).apply { if (i > 0) leftMargin = dp(8) })
         }
         root.addView(exportRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
 
@@ -354,7 +354,8 @@ class SkinsActivity : Activity() {
         minimumHeight = 0
         minWidth = 0
         minimumWidth = 0
-        setPadding(dp(14), 0, dp(14), 0)
+        setPadding(dp(10), 0, dp(10), 0)
+        isSingleLine = true
         background = GradientDrawable().apply { cornerRadius = dp(19).toFloat(); setStroke(dp(1), accent); setColor(Color.TRANSPARENT) }
         setOnClickListener { onClick() }
     }

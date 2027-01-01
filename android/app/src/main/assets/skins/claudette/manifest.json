@@ -1,6 +1,7 @@
 {
  "poke": 1,
  "read": 4,
+ "wave": 4,
  "walk": 8,
  "drag": 1,
  "fall": 1,
@@ -10,6 +11,7 @@
  "pat": 4,
  "tea": 4,
  "yawn": 4,
+ "curtsy": 4,
  "think": 1,
  "happy": 4,
  "angry": 1,

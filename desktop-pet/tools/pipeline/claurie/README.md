@@ -7,3 +7,7 @@
 3. 在工作目录里依次运行 `base3.py`（抠底图）、`idle3.py`（眨眼只取眼睛、说话只取嘴，并补回闭眼图里丢掉的两颗泪痣）、`frames3.py` + `scales.json`（排到 640×800 画布，脚底在 780）、`pack.py`（打成应用能直接导入的 `Claurie.zip`）。
 
 原图、导入包和动图预览在 `desktop-pet/generated/claurie/`。
+
+## 声音
+
+`voice/quantize.py` 把 ZipVoice-Distill 的编码器、解码器和 Vocos 声码器的权重压成 8 位（计算仍用浮点，音色不掉），`voice/pack.py` 连同几秒参考音频打成应用要下载的 `claurie-voice-1.tar.bz2`，放在 GitHub 的 `voices` 发布页。两次打包结果逐字节相同，应用按 SHA-256 核对。

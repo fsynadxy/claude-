@@ -33,7 +33,7 @@ class PairingTest {
     @Test fun changesMadeWhileWearingALookAreRemembered() {
         installMelo()
         val mine = CardStore.save(c, Card("", "我的角色", "人设", ""))
-        CardStore.setActive(c, mine.id)            // in use with Clau娘 before switching
+        CardStore.setActive(c, mine.id)            // in use with Claude before switching
         Pairing.switchLook(c, skin(Skins.CLAUDETTE))
         VoiceSettings.setPack(c, VoicePacks.BUILTIN)   // picked 华燕 for Claudette by hand
         Pairing.switchLook(c, skin(Skins.DEFAULT))
@@ -70,6 +70,28 @@ class PairingTest {
         assertEquals(Skins.CLAUDETTE, Skins.active(c).id)
         assertEquals(CardStore.BUILTIN_ID, CardStore.active(c).id)
         assertEquals(VoicePacks.BUILTIN, VoiceSettings.packId(c))
+    }
+
+    @Test fun claurieBringsHerOwnCardAndWaitsForHerVoice() {
+        val out = Pairing.switchLook(c, skin(Skins.CLAURIE))
+        assertEquals(CardStore.CLAURIE_ID, out.card?.id)
+        assertEquals(VoicePacks.CLAURIE, out.waitingFor?.id)
+        assertEquals(Lines.Who.CLAURIE, Lines.whoIs(CardStore.active(c).id))
+        File(VoicePacks.dir(c, VoicePacks.CLAURIE), ".installed").apply { parentFile!!.mkdirs(); writeText("x") }
+        assertTrue(Pairing.onInstalled(c, VoicePacks.CLAURIE))
+        assertEquals(VoicePacks.CLAURIE, VoiceSettings.packId(c))
+        Pairing.switchLook(c, skin(Skins.DEFAULT))
+        assertEquals(CardStore.BUILTIN_ID, CardStore.active(c).id)
+        assertEquals(VoicePacks.BUILTIN, VoiceSettings.packId(c))
+    }
+
+    @Test fun theThreeCardsGoByTheirOwnNames() {
+        assertEquals(listOf("Claude", "Claudette", "Claurie"), CardStore.builtins.map { it.name })
+        for (card in CardStore.builtins) assertFalse(card.name, (card.persona + card.greeting).contains("Clau娘"))
+        val claurie = CardStore.claurie.persona
+        assertTrue(claurie.contains("成年人"))
+        // her examples keep to her own rule: nothing is ever written inside the brackets
+        for (line in claurie.lines().filter { it.startsWith("{{char}}：") }) assertFalse(line, Regex("（[^（）]+）").containsMatchIn(line))
     }
 
     @Test fun claudetteIsABuiltInCard() {

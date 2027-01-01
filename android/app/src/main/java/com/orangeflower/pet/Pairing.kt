@@ -6,13 +6,14 @@ import android.net.NetworkCapabilities
 
 /**
  * Each look can bring its own character card and voice. The built-in looks start with a matching pair
- * (Clau娘: Claude大小姐 and 华燕; Claudette: her own card and Melo). Whatever card and voice were in use
+ * (Claude: 华燕; Claudette: Melo; Claurie: a voice of her own; each with her own card). Whatever card and voice were in use
  * when leaving a look are remembered and come back with it, so they can still be changed freely.
  */
 object Pairing {
     private val defaults = mapOf(
         Skins.DEFAULT to (CardStore.BUILTIN_ID to VoicePacks.BUILTIN),
         Skins.CLAUDETTE to (CardStore.CLAUDETTE_ID to DefaultVoices.MELO),
+        Skins.CLAURIE to (CardStore.CLAURIE_ID to VoicePacks.CLAURIE),
     )
 
     private fun prefs(c: Context) = c.getSharedPreferences("pet", Context.MODE_PRIVATE)

@@ -52,6 +52,7 @@ class Skin(
 object Skins {
     const val DEFAULT = "clau"
     const val CLAUDETTE = "whitedress"
+    const val CLAURIE = "claurie"
 
     /** Every animation the pet uses, with what it is for (also shown in the import tutorial). */
     val ANIMS: List<Pair<String, String>> = listOf(
@@ -64,17 +65,20 @@ object Skins {
     )
     private val animNames = ANIMS.map { it.first }.toSet()
 
-    private val redrawn = listOf(
-        Skin(DEFAULT, "Clau娘", "原版：抱着书、穿黑色束腰长裙的 Clau娘。", "pet", null, book = true, art = "art/clau.webp"),
+    private val shipped = listOf(
+        Skin(DEFAULT, "Claude", "抱着书、穿长裙的 Claude。", "skins/claude", null, book = true,
+            art = "art/clau.webp", classicDir = "pet"),
         Skin(CLAUDETTE, "Claudette", "穿着轻飘飘的白色荷叶边长裙、光着脚的 Claudette。", "skins/claudette", null, book = false,
             art = "art/claudette.webp", classicDir = "skins/whitedress"),
+        Skin(CLAURIE, "Claurie", "卫衣、百褶裙、球鞋，没睡醒的 Claurie。", "skins/claurie", null, book = false,
+            art = "art/claurie.webp"),
     )
 
     private fun prefs(c: Context) = c.getSharedPreferences("pet", Context.MODE_PRIVATE)
     private fun root(c: Context) = File(c.filesDir, "skins")
 
     /** The looks that ship with the app, each in the drawing that was chosen for it. */
-    private fun builtins(c: Context): List<Skin> = redrawn.map { s ->
+    private fun builtins(c: Context): List<Skin> = shipped.map { s ->
         if (isClassic(c, s)) Skin(s.id, s.name, s.blurb, s.classicDir, null, s.book, s.art, s.classicDir) else s
     }
 

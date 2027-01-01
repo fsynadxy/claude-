@@ -6,6 +6,8 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import com.k2fsa.sherpa.onnx.GeneratedAudio
+import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsKittenModelConfig
@@ -13,6 +15,8 @@ import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsMatchaModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsZipVoiceModelConfig
+import com.k2fsa.sherpa.onnx.WaveReader
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
@@ -43,6 +47,9 @@ object Voice {
     @Volatile private var actualPack: String? = null
     /** The running pack's description (null for the built-in voice). */
     @Volatile private var actualInfo: VoicePack? = null
+    /** For a [VoiceKind.ZIPVOICE] pack: the clip whose voice is imitated, and the words spoken in it. */
+    private class Reference(val samples: FloatArray, val rate: Int, val text: String)
+    @Volatile private var reference: Reference? = null
     @Volatile private var fallbackAt = 0L
     @Volatile var error: String? = null
         private set
@@ -70,9 +77,10 @@ object Voice {
         requestedPack = null
         actualPack = null
         actualInfo = null
+        reference = null
         val pack = VoicePacks.find(app, packId)
-        // an imported model that took the whole speech process down last time isn't tried again by itself
-        val marker = if (pack != null && pack.custom) CustomVoices.loadingMarker(app, pack.id) else null
+        // an imported or very large model that took the whole speech process down last time isn't tried again by itself
+        val marker = if (pack != null && (pack.custom || pack.kind == VoiceKind.ZIPVOICE)) CustomVoices.loadingMarker(app, pack.id) else null
         val fromPack = if (pack != null && !pack.builtin) {
             if (marker != null && marker.exists()) {
                 error = "语音包「${pack.name}」上次加载时让语音进程崩溃了，先用内置声音。可以在语音包页面点“试听”再试一次。"
@@ -164,6 +172,13 @@ object Voice {
                 numThreads = pack.threads, debug = false, provider = "cpu",
             )
             VoiceKind.ASR -> error("不是朗读用的声音")
+            VoiceKind.ZIPVOICE -> OfflineTtsModelConfig(
+                zipvoice = OfflineTtsZipVoiceModelConfig(
+                    tokens = f("tokens.txt"), encoder = f("encoder.onnx"), decoder = f("decoder.onnx"),
+                    vocoder = f("vocoder.onnx"), dataDir = espeak, lexicon = lexicon,
+                ),
+                numThreads = pack.threads, debug = false, provider = "cpu",
+            )
             VoiceKind.KOKORO -> OfflineTtsModelConfig(
                 kokoro = OfflineTtsKokoroModelConfig(
                     model = f("model.onnx"), voices = f("voices.bin"), tokens = f("tokens.txt"),
@@ -184,7 +199,21 @@ object Voice {
             ruleFars = pack.fars.joinToString(",") { f(it) },
             maxNumSentences = 1,
         )
+        if (pack.kind == VoiceKind.ZIPVOICE) {
+            val clip = WaveReader.readWave(f("reference.wav"))
+            reference = Reference(clip.samples, clip.sampleRate, File(dir, "reference.txt").readText().trim())
+        }
         return OfflineTts(null, config)
+    }
+
+    /** Speaks one sentence with whatever engine is loaded. */
+    private fun generate(engine: OfflineTts, text: String, sid: Int, speed: Float): GeneratedAudio {
+        val ref = reference ?: return engine.generate(text, sid, speed)
+        val audio = engine.generateWithConfig(text, GenerationConfig(
+            speed = speed, referenceAudio = ref.samples, referenceSampleRate = ref.rate, referenceText = ref.text, numSteps = 4,
+        ))
+        // an imitated voice hurries through its commas
+        return GeneratedAudio(Pauses.stretch(audio.samples, audio.sampleRate), audio.sampleRate)
     }
 
     private fun copyAssets(app: Context, path: String, dest: File) {
@@ -216,21 +245,35 @@ object Voice {
             if (merged.isNotEmpty() && (merged.last().length < 6 || p.length < 3)) merged[merged.size - 1] = merged.last() + p
             else merged.add(p)
         }
-        return merged
+        return merged.flatMap { splitLong(it) }
     }
+
+    /** Someone who never types a full stop still gets to start talking early: very long parts break at a comma or space. */
+    private fun splitLong(s: String): List<String> {
+        if (s.length <= LONG) return listOf(s)
+        val at = s.indices.filter { it in 12..LONG && s[it] in "，、,：: " }.maxOrNull() ?: return listOf(s)
+        if (s.length - at - 1 < 4) return listOf(s)
+        return listOf(s.substring(0, at + 1)) + splitLong(s.substring(at + 1).trimStart())
+    }
+    private const val LONG = 60
 
     /**
      * For voices that only know Chinese (they silently skip Latin letters): give common names a Chinese
      * reading and spell short all-caps abbreviations letter by letter. Other English words are left as they are.
      */
     fun chineseReading(text: String): String {
+        return nameReading(text).replace(Regex("(?<![A-Za-z])[A-Z]{1,4}(?![A-Za-z])")) { m -> m.value.map { LETTERS[it - 'A'] }.joinToString("") }
+    }
+
+    /** Common names in a Chinese reading, everything else untouched. */
+    fun nameReading(text: String): String {
         var t = text
         // explicit letter checks instead of \b: Chinese characters count as word characters on Android
         for ((word, reading) in NAMES) t = t.replace(Regex("(?<![A-Za-z])$word", RegexOption.IGNORE_CASE), reading)
-        return t.replace(Regex("(?<![A-Za-z])[A-Z]{1,4}(?![A-Za-z])")) { m -> m.value.map { LETTERS[it - 'A'] }.joinToString("") }
+        return t
     }
 
-    private val NAMES = listOf("Claudette" to "克劳黛特", "Claude" to "克劳德", "Clau" to "克劳", "Anthropic" to "安索匹克", "OK" to "欧开")
+    private val NAMES = listOf("Claudette" to "克劳黛特", "Claurie" to "克劳莉", "Claude" to "克劳德", "Clau" to "克劳", "Anthropic" to "安索匹克", "OK" to "欧开")
     private val LETTERS = listOf("诶", "比", "西", "迪", "伊", "艾弗", "吉", "艾尺", "艾", "杰", "开", "艾勒", "艾姆",
         "恩", "欧", "屁", "克优", "阿", "艾斯", "提", "优", "维", "达不溜", "艾克斯", "歪", "贼")
 
@@ -238,6 +281,8 @@ object Voice {
         .replace(Regex("[*#`>_~|]"), "")
         .replace(Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}]"), "")
         .replace("……", "，").replace("…", "，")
+        .replace(Regex("罢(?=$|[，。！？、…；（\\s])"), "吧")     // written the old way by some, said the same
+        .replace(Regex("[（(）)]+"), "，")          // a half bracket left open at the end of a line is only for the eyes
         .trim()
 
     /**
@@ -268,9 +313,9 @@ object Voice {
             }
             for ((i, p) in parts.withIndex()) {
                 if (generation.get() != gen) break
-                val say = speakable(p).let { if (readsEnglish) it else chineseReading(it) }
+                val say = speakable(p).let { if (!readsEnglish) chineseReading(it) else if (reference != null) nameReading(it) else it }
                 val audio = if (say.isEmpty()) null else try {
-                    engine.generate(say, sid, speed)
+                    generate(engine, say, sid, speed)
                 } catch (e: Throwable) {
                     null
                 }
@@ -371,5 +416,36 @@ object Voice {
     fun stop() {
         generation.incrementAndGet()
         playThread.execute { stopTrack() }
+    }
+}
+
+/** Makes the short breaks inside a sentence longer, for a voice that should sound in no hurry. */
+object Pauses {
+    fun stretch(x: FloatArray, rate: Int): FloatArray {
+        val n = rate / 100
+        val frames = x.size / n
+        if (frames < 20) return x
+        val level = FloatArray(frames) { f -> var s = 0f; for (i in f * n until (f + 1) * n) s += x[i] * x[i]; kotlin.math.sqrt(s / n) }
+        val quiet = level.sortedArray()[(frames * 0.9f).toInt().coerceAtMost(frames - 1)] * 0.04f
+        val cuts = mutableListOf<Pair<Int, Int>>()          // where to add silence, and how much, in samples
+        var f = 0
+        while (f < frames) {
+            if (level[f] >= quiet) { f++; continue }
+            val from = f
+            while (f < frames && level[f] < quiet) f++
+            val d = (f - from) * 0.01f
+            if (d >= 0.09f && from > 5 && f < frames - 5) cuts += (from + f) / 2 * n to ((d * 1.3f).coerceIn(0.25f, 0.5f) * rate).toInt()
+        }
+        if (cuts.isEmpty()) return x
+        val out = FloatArray(x.size + cuts.sumOf { it.second })
+        var src = 0
+        var dst = 0
+        for ((at, extra) in cuts) {
+            x.copyInto(out, dst, src, at)
+            dst += at - src + extra
+            src = at
+        }
+        x.copyInto(out, dst, src, x.size)
+        return out
     }
 }

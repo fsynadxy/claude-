@@ -84,13 +84,12 @@ class SkinImportTest {
     }
 
     @Test fun builtInLooksHaveEveryFrame() {
-        for ((id, classic) in listOf(Skins.DEFAULT to false, Skins.CLAUDETTE to false, Skins.CLAUDETTE to true)) {
+        for ((id, classic) in listOf(Skins.DEFAULT to false, Skins.DEFAULT to true, Skins.CLAUDETTE to false, Skins.CLAUDETTE to true, Skins.CLAURIE to false)) {
             Skins.setClassic(app, Skins.find(app, id)!!, classic)
             val skin = Skins.find(app, id)!!
             val sprites = Sprites(app, skin)
             sprites.setFrameHeight(200)
             for ((anim, _) in Skins.ANIMS) {
-                if (anim in stillToDraw && skin.assetDir == "skins/claudette") continue
                 assertTrue("${skin.assetDir} has $anim", sprites.has(anim))
                 for (i in 0 until sprites.count(anim)) {
                     val b = sprites.frame(anim, i)
@@ -101,10 +100,7 @@ class SkinImportTest {
         }
     }
 
-    /** Claudette's new drawing is being finished: these two stand in with her idle picture until then. */
-    private val stillToDraw = setOf("curtsy", "wave")
-
-    @Test fun claudetteKeepsHerIdentityInBothDrawings() {
+    @Test fun aRedrawnLookKeepsItsIdentityInBothDrawings() {
         val new = Skins.find(app, Skins.CLAUDETTE)!!
         assertEquals("skins/claudette", new.assetDir)
         assertFalse(Skins.isClassic(app, new))
@@ -117,14 +113,18 @@ class SkinImportTest {
         assertEquals(Skins.all(app).size, Skins.all(app).map { it.id }.distinct().size)
         Skins.setClassic(app, old, false)
         assertEquals("skins/claudette", Skins.active(app).assetDir)
+        assertEquals("skins/claude", Skins.find(app, Skins.DEFAULT)!!.assetDir)
+        Skins.setClassic(app, Skins.find(app, Skins.DEFAULT)!!, true)
+        assertEquals("pet", Skins.find(app, Skins.DEFAULT)!!.assetDir)
         // looks without an earlier drawing ignore it
-        val clau = Skins.find(app, Skins.DEFAULT)!!
-        Skins.setClassic(app, clau, true)
-        assertFalse(Skins.isClassic(app, clau))
+        val claurie = Skins.find(app, Skins.CLAURIE)!!
+        Skins.setClassic(app, claurie, true)
+        assertFalse(Skins.isClassic(app, claurie))
+        assertEquals("skins/claurie", Skins.find(app, Skins.CLAURIE)!!.assetDir)
     }
 
     @Test fun illustrationsLoad() {
-        for (id in listOf(Skins.DEFAULT, "whitedress")) {
+        for (id in listOf(Skins.DEFAULT, Skins.CLAUDETTE, Skins.CLAURIE)) {
             val art = Skins.find(app, id)!!.art!!
             val b = app.assets.open(art).use { BitmapFactory.decodeStream(it) }
             assertTrue("$id art", b != null && b.height >= 1500)

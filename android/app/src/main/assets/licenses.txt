@@ -24,6 +24,8 @@ Clau娘 用到的开源软件和数据
 
 可以下载的声音和语音识别模型来自 sherpa-onnx 的发布页，各自的来源和许可写在“语音包”页面每个声音的说明里。
 
+其中 Claurie 的声音放在本项目自己的发布页，用到了 ZipVoice（k2-fsa，https://github.com/k2-fsa/ZipVoice）和 Vocos（gemelo-ai，MIT License，https://github.com/gemelo-ai/vocos）。她说的话是 AI 合成的，音色参考也由 AI 生成。
+
 
 ========================================
 NOTICE

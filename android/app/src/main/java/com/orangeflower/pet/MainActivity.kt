@@ -424,8 +424,7 @@ class MainActivity : Activity() {
         voiceButtons.addView(outlineButton("试听语音") {
             voiceStatus.text = "正在准备语音……（第一次需要几秒）"
             val started = System.currentTimeMillis()
-            val lines = if (CardStore.active(this).id == CardStore.CLAUDETTE_ID) listOf("嗯，我是 Claudette。", "这样说话，听得清吗？")
-                else listOf("你好，我是 Clau娘。", "这样说话，听得清楚吗？")
+            val lines = VoiceClient.testLines(this)
             VoiceClient.speak(this, lines, onSentence = { i, sec ->
                 if (i == 0) voiceStatus.text = "正在朗读（准备用了 ${(System.currentTimeMillis() - started) / 100 / 10.0} 秒）"
             }, onDone = { ok ->
