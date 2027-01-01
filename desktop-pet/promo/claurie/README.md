@@ -16,3 +16,7 @@ python3 build_timeline.py && python3 mix.py
 python3 serve_utf8.py . &
 node export.js Claurie-短片.mp4
 ```
+
+## 封面
+
+`cover/Claurie-短片-封面.png`（1920×1080）：底图由 Krea2 生成（AI 绘图），标题用钟齐志莽行书另外写上去。`月夜蛋糕-无字.jpg` 是没有标题的底图（1280×720）。
