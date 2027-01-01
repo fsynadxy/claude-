@@ -7,7 +7,7 @@ base = np.array(Image.open('out/idle_full.png')).astype(np.float64)
 ref = np.array(Image.open('ref.png').convert('RGB')).astype(np.float32)
 H, W = ref.shape[:2]
 yy, xx = np.mgrid[0:H, 0:W]
-EYES = [(407, 495, 68, 42), (573, 462, 68, 42)]      # cx, cy, rx, ry
+EYES = [(407, 495, 72, 46), (582, 460, 80, 50)]      # cx, cy, rx, ry
 MOUTH = [(508, 539, 34, 22)]
 MARKS = [(409, 528), (420, 528)]
 

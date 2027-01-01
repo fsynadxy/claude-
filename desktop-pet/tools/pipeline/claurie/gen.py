@@ -1,8 +1,9 @@
-"""Draws the jobs with Codex's built-in image tool: python3 gen.py <workdir> name [name ...]
+"""Draws the jobs with Codex's built-in image tool: [JOBS=path/to/jobs.py] python3 gen.py <workdir> name [name ...]
 The workdir holds ref.png and raw/; each job is one non-interactive Codex run that saves one picture."""
-import glob, os, shutil, subprocess, sys, time
+import glob, importlib.util, os, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
-import jobs3
+_spec = importlib.util.spec_from_file_location("jobs", os.environ.get("JOBS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "jobs3.py")))
+jobs3 = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(jobs3)
 W = os.path.abspath(sys.argv[1])
 HOME = os.environ.get("CODEX_HOME", os.path.expanduser("~/.codex"))
 
