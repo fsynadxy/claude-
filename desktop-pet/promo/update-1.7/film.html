@@ -465,7 +465,16 @@ p { margin: 8px 12px; }
     write("Clau娘", 292, 226, 158, { col: ORANGE, edge: "#FFF8EA", rot: -3, id: 101 }); write("更新", 290, 462, 256, { col: "#5A2C14", edge: "#FFF8EA", rot: -2, id: 102 }); write("说明（", 300, 706, 228, { col: "#5A2C14", edge: "#FFF8EA", rot: -2, id: 103 });
     const w = layout("1.5.1 到 1.7.0", 104).w; obj(ctx, R(290 - w / 2 - 34, 796, w + 68, 140, 34), "#D9653B", 9); write("1.5.1 到 1.7.0", 290, 902, 104, { col: "#FFF8EA", id: 104 });
   }
-  window.__promo = { duration: TL.duration, render, cuts: C, cover };
+  function cover43() { // 1920 x 1440: the title above, the three of them large below
+    const H2 = 1440, X = 960, FL = 1190; cv.height = H2; cv.style.height = H2 + "px"; T = TL.duration; now = "cover"; under = null; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; seed(7);
+    ctx.drawImage(layer((g) => { fill(g, R(0, 0, W, H2), "#FBE6C2"); scribble(g, R(0, 0, W, H2), "#F6D8A6", 84, 34, -0.45, 0.45); fill(g, R(0, FL, W, 300), "#E9B27A"); scribble(g, R(0, FL, W, 300), "#F0C08D", 44, 14, 0.04, 0.45); line(g, [[0, FL], [W, FL - 4]], 10); for (const y of [FL + 80, FL + 170]) line(g, [[0, y], [W, y - 4]], 4, "#C98D57"); }, W, H2, 92), 0, 0);
+    ctx.save(); ctx.globalAlpha = 0.8; ctx.fillStyle = "#FFF9E2"; ctx.beginPath(); ctx.moveTo(X - 130, 560); ctx.lineTo(X + 130, 560); ctx.lineTo(X + 560, 1320); ctx.lineTo(X - 560, 1320); ctx.fill(); ctx.beginPath(); ctx.ellipse(X, 1320, 560, 84, 0, 0, 7); ctx.fill(); ctx.restore();
+    for (const [x, y, rx] of [[362, 1318, 215], [1556, 1318, 200], [X, 1388, 320]]) { ctx.save(); ctx.globalAlpha = 0.2; ctx.fillStyle = "#7A3E1C"; ctx.beginPath(); ctx.ellipse(x, y, rx, 28, 0, 0, 7); ctx.fill(); ctx.restore(); }
+    put("c", "angry", 0, 362, 1318, 0.79, { rot: 0.02 }); put("d", "angry", 0, 1556, 1318, 0.79, { rot: -0.02 }); roll(0, X, 1390, 0.9, { face: ["idle", 0], tilt: 0.05 }); anger(1310, 578, 50, 0.1); at(ctx, 640, 1396, (g) => g.drawImage(PLATEL, -560, -260), -0.02, 0.46);
+    write("更新说明（", 716, 380, 332, { col: "#5A2C14", edge: "#FFF8EA", rot: -2, id: 103 }); write("Clau娘", 1612, 214, 186, { col: ORANGE, edge: "#FFF8EA", rot: -3, id: 101 });
+    const w = layout("1.5.1 到 1.7.0", 104).w; obj(ctx, R(1606 - w / 2 - 34, 262, w + 68, 140, 34), "#D9653B", 9); write("1.5.1 到 1.7.0", 1606, 368, 104, { col: "#FFF8EA", id: 104 });
+  }
+  window.__promo = { duration: TL.duration, render, cuts: C, cover, cover43 };
   window.__ready = true;
   if (!exportMode) { const a = new Audio("audio/mix.m4a"); cv.onclick = () => (a.paused ? a.play() : a.pause()); const loop = () => { render(Math.min(a.currentTime, TL.duration - 0.01)); requestAnimationFrame(loop); }; loop(); }
 })();

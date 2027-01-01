@@ -21,4 +21,4 @@ node stills.js 输出目录 12.5 40 93.5       # 只看某几秒的画面
 
 ## 封面
 
-`cover/Clau娘更新短片-封面.png`（1920×1080）：用片子自己的画法和三个人的动作图搭的，由 `film.html` 里的 `cover()` 画出来。开着 `serve_utf8.py` 时运行 `node cover.js 输出.png` 可以重新导出。
+`cover/Clau娘更新短片-封面.png`（1920×1080）：用片子自己的画法和三个人的动作图搭的，由 `film.html` 里的 `cover()` 画出来。开着 `serve_utf8.py` 时运行 `node cover.js 输出.png` 可以重新导出；后面加 `4:3` 是另外排的 4:3 版（`cover/Clau娘更新短片-封面-4比3.png`，1920×1440）。
