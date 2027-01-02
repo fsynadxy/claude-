@@ -37,7 +37,7 @@ object BubbleStyle {
 /** A downward (or upward) pointing tail drawn under a bubble, aimed at [tipX]. */
 class BubbleTail(context: Context) : View(context) {
     var tipX = 0f
-        set(v) { field = v; invalidate() }
+        set(v) { if (v != field) { field = v; invalidate() } }
     var pointsUp = false
         set(v) { field = v; invalidate() }
     private val d = context.resources.displayMetrics.density
@@ -130,6 +130,9 @@ class SpeechBubble(context: Context, private val wm: WindowManager) {
     private var feetY = 0
     private var screenW = 0
     private var topInset = 0
+    private var measured = false        // sizeW and sizeH fit the words shown now
+    private var sizeW = 0
+    private var sizeH = 0
 
     private var lastTick = SystemClock.uptimeMillis()
     private val ticker = object : Runnable {
@@ -249,11 +252,14 @@ class SpeechBubble(context: Context, private val wm: WindowManager) {
         val n = shown.toInt().coerceIn(0, target.length)
         textView.text = if (target.isEmpty()) "……" else ActionText.dim(target.substring(0, n), BubbleStyle.hint)
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        measured = false
         relayout()
     }
 
     /** Called every frame with the pet's position (screen px). */
     fun follow(centerX: Int, headTopY: Int, feetYpx: Int, screenWidth: Int, topInsetPx: Int) {
+        if (centerX == anchorX && headTopY == headTop && feetYpx == feetY && screenWidth == screenW && topInsetPx == topInset && measured) return
+        if (screenWidth != screenW) measured = false
         anchorX = centerX
         headTop = headTopY
         feetY = feetYpx
@@ -264,15 +270,20 @@ class SpeechBubble(context: Context, private val wm: WindowManager) {
 
     private fun relayout() {
         if (!attached || screenW == 0) return
-        val maxW = minOf((screenW * 0.82f).roundToInt(), (340 * d).roundToInt())
-        textView.maxWidth = maxW - card.paddingLeft - card.paddingRight
-        scroll.maxHeightPx = (260 * d).roundToInt()
-        root.measure(
-            View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-        )
-        val w = root.measuredWidth
-        val h = root.measuredHeight
+        if (!measured) {       // only when the words change: following her about needs no new measuring
+            val maxW = minOf((screenW * 0.82f).roundToInt(), (340 * d).roundToInt())
+            textView.maxWidth = maxW - card.paddingLeft - card.paddingRight
+            scroll.maxHeightPx = (260 * d).roundToInt()
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            sizeW = root.measuredWidth
+            sizeH = root.measuredHeight
+            measured = true
+        }
+        val w = sizeW
+        val h = sizeH
         val margin = (8 * d).roundToInt()
         val x = (anchorX - w / 2).coerceIn(margin, (screenW - w - margin).coerceAtLeast(margin))
         var y = headTop - h + (4 * d).roundToInt()

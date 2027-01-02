@@ -143,3 +143,9 @@ python3 tools/compose.py   # 统一画布，输出白底、透明、贴纸三个
 - 新版画风三个人发色分开：作者给了 Claudette、Claurie 的新底图（`generated/*/base-1.7.0.2.png`），`tools/pipeline/haircolor.py` 从新旧两张底图学出每种深浅的发色怎么变，再套到全部 72 张上；发饰花、眼睛、皮肤、衣服不动。原来的分格原图（`generated/*/…jpg`）还是旧发色，重新抠图后要再跑一遍。
 - Claurie 去掉泪痣：大部分由 `haircolor.py --moles` 找到，剩下的和另一只眼角那颗小的写在 `claurie/last_dots.py`；`claurie/fly_eye.py` 修好举手时发白的右眼。顺序：`fly_eye.py` → `haircolor.py --moles --stripes` → `last_dots.py`。
 - `tools/pipeline/lineart.py`：从底图提取纯线稿，成品在 `generated/lineart/`。
+
+## 1.7.0.3
+- 拖拽卡顿：1.6.1 起 `fitWindow()` 每帧按画面贴身改窗口大小，而拎着她时她一直在左右歪，模拟拖 3 秒（180 帧）要改 25 次大小，落地再改 7 次。现在 `DRAG`、`FALL`、`LAND` 三个状态窗口固定成整个方框，平时要连着松了 0.4 秒才收小；同样的模拟各只改 1 次（`DragTest`）。
+- 手指移动时不再单独更新窗口，交给同一帧的 `update()`。
+- `Sprites.keepReady()`：拎起、下落、落地的图和汗滴贴纸在后台线程先解好，不会被缓存挤掉。
+- 气泡只在文字变化时重新测量，跟着走时只挪位置。

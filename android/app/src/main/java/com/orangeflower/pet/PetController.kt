@@ -54,6 +54,7 @@ class PetController(private val context: Context, private val wm: WindowManager)
     private var winH = 0
     private val shown = android.graphics.Rect()
     private val drawn = android.graphics.RectF()
+    private var looseSince = 0f
     private var screenW = 0
     private var screenH = 0
     private var topInset = 0
@@ -243,6 +244,7 @@ class PetController(private val context: Context, private val wm: WindowManager)
     fun reloadSkin() {
         sprites = Sprites(context)
         sprites.setFrameHeight(winH)
+        readyToBePickedUp()
         Lines.book = sprites.skin.book
         if (running) act("curtsy", 2.2f, false, 2.6f)
     }
@@ -270,7 +272,13 @@ class PetController(private val context: Context, private val wm: WindowManager)
         lp.width = winW
         lp.height = winH
         sprites.setFrameHeight(winH)
+        readyToBePickedUp()
     }
+
+    /** What shows when a finger lifts her and lets go again. */
+    private fun readyToBePickedUp() = sprites.keepReady(listOf("drag", "fall", "land"), listOf("sweat"), stickerSize())
+
+    private fun stickerSize() = (winH * 0.13f).roundToInt()
 
     @Suppress("DEPRECATION")
     private fun refreshScreen() {
@@ -322,10 +330,12 @@ class PetController(private val context: Context, private val wm: WindowManager)
 
     /**
      * Fits the window to what is drawn this frame (with a little room), so the see-through parts of her
-     * box stop catching taps. It grows at once and shrinks only by a clear margin, so small movements such
-     * as breathing don't resize the window every frame.
+     * box stop catching taps. Changing a window's size is the expensive part, so it grows at once but shrinks
+     * only by a clear margin and after a moment; and while she is carried, falls or lands, swinging about all
+     * the time, it simply stays as large as her whole box.
      */
     private fun fitWindow() {
+        if (state == State.DRAG || state == State.FALL || state == State.LAND) { shown.set(0, 0, winW, winH); looseSince = clock; return }
         val bmp = view.frame
         view.drawnBounds(bmp?.let { sprites.opaqueBounds(it) }, drawn)
         if (drawn.isEmpty) { shown.set(0, 0, winW, winH); return }
@@ -338,7 +348,8 @@ class PetController(private val context: Context, private val wm: WindowManager)
         val slack = dp(20f).toInt()
         val fits = !shown.isEmpty && l >= shown.left && t >= shown.top && r <= shown.right && b <= shown.bottom
         val loose = l - shown.left > slack || t - shown.top > slack || shown.right - r > slack || shown.bottom - b > slack
-        if (fits && !loose) return
+        if (!fits || !loose) looseSince = clock
+        if (fits && clock - looseSince < 0.4f) return
         val room = dp(8f).toInt()
         shown.set((l - room).coerceAtLeast(0), (t - room).coerceAtLeast(0), (r + room).coerceAtMost(winW), (b + room).coerceAtMost(winH))
     }
@@ -711,7 +722,7 @@ class PetController(private val context: Context, private val wm: WindowManager)
         effectName = name
         effectStart = clock
         effectLen = seconds
-        view.effect = sprites.effect(name, (winH * 0.13f).roundToInt())
+        view.effect = sprites.effect(name, stickerSize())
         view.effectAge = 0f
     }
 
@@ -852,8 +863,7 @@ class PetController(private val context: Context, private val wm: WindowManager)
                     lastMoveY = e.rawY
                     lastMoveTime = e.eventTime
                     x = e.rawX - grabDX
-                    y = (e.rawY - grabDY).coerceAtMost(groundTop)
-                    pushLayout()
+                    y = (e.rawY - grabDY).coerceAtMost(groundTop)      // the window follows in this frame's update()
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {

@@ -5,7 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.util.LruCache
+import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 /**
@@ -16,11 +19,14 @@ import kotlin.math.roundToInt
 class Sprites(private val context: Context, val skin: Skin = Skins.active(context)) {
 
     private val counts: Map<String, Int> = Skins.counts(context, skin)
-    private var frameHeight = 0
+    @Volatile private var frameHeight = 0
 
     private val cache = object : LruCache<String, Bitmap>(56 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
+
+    /** Pictures that must not keep a finger waiting: loaded ahead by [keepReady] and never dropped. */
+    private val kept = ConcurrentHashMap<String, Bitmap>()
 
     /** Whether the skin has its own frames for [anim] (otherwise a fallback is shown). */
     fun has(anim: String) = (counts[anim] ?: 0) > 0
@@ -38,6 +44,7 @@ class Sprites(private val context: Context, val skin: Skin = Skins.active(contex
         if (height != frameHeight) {
             frameHeight = height
             cache.evictAll()
+            kept.clear()
         }
     }
 
@@ -47,10 +54,37 @@ class Sprites(private val context: Context, val skin: Skin = Skins.active(contex
         val n = counts[a] ?: 0
         if (n == 0 || frameHeight <= 0) return null
         val name = String.format(java.util.Locale.US, "%s_%02d", a, Math.floorMod(index, n) + 1)
-        return load("frame:$name", frameHeight, fitLongestSide = false) { skin.frameStream(context, name) }
+        return load(frameKey(name), frameHeight, fitLongestSide = false) { skin.frameStream(context, name) }
     }
 
-    private val opaque = WeakHashMap<Bitmap, Rect>()
+    private fun frameKey(name: String) = "frame:$name"
+
+    /**
+     * Loads all frames of [anims] and the [stickers] in the background, measures them and hands them to the
+     * graphics card, so that the first touch doesn't have to wait for a picture to be unpacked.
+     */
+    fun keepReady(anims: List<String>, stickers: List<String>, stickerSize: Int) {
+        val h = frameHeight
+        if (h <= 0) return
+        warmer.execute {
+            fun keep(key: String, bmp: Bitmap?) {
+                if (bmp == null) return
+                kept[key] = bmp
+                if (frameHeight != h) { kept.remove(key); return }
+                bmp.prepareToDraw()
+            }
+            for (a in anims.map { resolve(it) }.distinct()) for (i in 1..(counts[a] ?: 0)) {
+                if (frameHeight != h) return@execute
+                val name = String.format(java.util.Locale.US, "%s_%02d", a, i)
+                val bmp = load(frameKey(name), h, fitLongestSide = false) { skin.frameStream(context, name) }
+                bmp?.let { opaqueBounds(it) }
+                keep("${frameKey(name)}@$h", bmp)
+            }
+            for (s in stickers) keep("fx:$s@$stickerSize", effect(s, stickerSize))
+        }
+    }
+
+    private val opaque: MutableMap<Bitmap, Rect> = Collections.synchronizedMap(WeakHashMap())
 
     /**
      * The part of [bmp] that is not see-through, in its own pixels (null when it is all clear).
@@ -69,6 +103,7 @@ class Sprites(private val context: Context, val skin: Skin = Skins.active(contex
 
     private fun load(key0: String, size: Int, fitLongestSide: Boolean, open: () -> java.io.InputStream?): Bitmap? {
         val key = "$key0@$size"
+        kept[key]?.let { return it }
         cache.get(key)?.let { return it }
         val src = try {
             open()?.use { BitmapFactory.decodeStream(it) }
@@ -86,6 +121,8 @@ class Sprites(private val context: Context, val skin: Skin = Skins.active(contex
     }
 
     companion object {
+        private val warmer = Executors.newSingleThreadExecutor { r -> Thread(r, "sprites").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+
         /** Smallest rectangle holding every pixel of [bmp] that is more than faintly visible; null if none. */
         fun opaqueBounds(bmp: Bitmap): Rect? {
             val w = bmp.width
